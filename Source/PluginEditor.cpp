@@ -68,7 +68,7 @@ public:
 
         auto accentVar = slider.getProperties()["accentColour"];
         const juce::Colour accent = accentVar.isVoid()
-            ? kCyan : juce::Colour ((juce::uint32)(int64_t) accentVar);
+            ? kCyan : juce::Colour ((juce::uint32)(juce::int64) accentVar);
 
         // Dark body (flat)
         const float bodyR = arcR - 5.0f;
@@ -119,7 +119,7 @@ public:
 
         auto accentVar = btn.getProperties()["accentColour"];
         const juce::Colour accent = accentVar.isVoid()
-            ? kHotPink : juce::Colour ((juce::uint32)(int64_t) accentVar);
+            ? kHotPink : juce::Colour ((juce::uint32)(juce::int64) accentVar);
 
         g.setColour (on ? accent.withAlpha (0.15f) : juce::Colour (0xff0e0e1a));
         g.fillRoundedRectangle (b, 4.0f);
@@ -328,7 +328,7 @@ HyperCrushEditor::HyperCrushEditor (HyperCrushProcessor& p)
         sl.setSliderStyle   (juce::Slider::RotaryVerticalDrag);
         sl.setTextBoxStyle  (juce::Slider::TextBoxBelow, false, 56, kTxtBoxH);
         sl.setLookAndFeel   (lnf.get());
-        sl.getProperties().set ("accentColour", (int64_t)(juce::uint32) accent.getARGB());
+        sl.getProperties().set ("accentColour", (juce::int64)(juce::uint32) accent.getARGB());
         sl.setColour (juce::Slider::textBoxTextColourId, accent.withAlpha (0.7f));
         sl.setTooltip (tip);
         addAndMakeVisible (sl);
@@ -358,7 +358,7 @@ HyperCrushEditor::HyperCrushEditor (HyperCrushProcessor& p)
     setupSlider (dryWetSlider,       dryWetLabel,       "BLEND",   kColMix,    "Dry/Wet Mix - 0% to 100%");
 
     // CLIP toggle
-    clipPreButton.getProperties().set ("accentColour", (int64_t)(juce::uint32) kColDrive.getARGB());
+    clipPreButton.getProperties().set ("accentColour", (juce::int64)(juce::uint32) kColDrive.getARGB());
     clipPreButton.setLookAndFeel (lnf.get());
     clipPreButton.setTooltip ("Clip Mode - PRE or POST drive");
     addAndMakeVisible (clipPreButton);
