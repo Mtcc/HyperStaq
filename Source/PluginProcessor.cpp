@@ -4,6 +4,8 @@
 // Musical note divisions in beats (1/32 -> 4 bars)
 static constexpr float kRateBeats[8] = { 0.03125f, 0.0625f, 0.125f, 0.25f,
                                           0.5f,     1.0f,    2.0f,   4.0f };
+static constexpr int kRateFastest = 0; // 1/32
+static constexpr int kRateSlowest = 7; // 4 bars
 static const juce::StringArray kRateLabels { "1/32","1/16","1/8","1/4","1/2","1","2","4" };
 
 //==============================================================================
@@ -211,7 +213,7 @@ void HyperCrushProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         {
             bd      = bd      + (1.0f - bd) * glitch;          // toward 1-bit
             driveDb = driveDb + (30.0f - driveDb) * glitch;    // toward 30dB
-            rateIdx = juce::jlimit (0, 7, (int)(rateIdx + (7 - rateIdx) * glitch + 0.5f)); // toward 1/32
+            rateIdx = juce::jlimit (0, 7, (int)(rateIdx + (kRateFastest - rateIdx) * glitch + 0.5f)); // toward 1/32
             depth   = depth   + (1.0f - depth) * glitch;
         }
 
@@ -220,7 +222,7 @@ void HyperCrushProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         {
             lpCut   = lpCut   + (200.0f - lpCut) * melt;      // toward 200Hz
             reso    = reso    + (8.0f - reso) * melt;          // toward high reso
-            rateIdx = juce::jlimit (0, 7, (int)(rateIdx + (0 - rateIdx) * melt + 0.5f)); // toward slowest
+            rateIdx = juce::jlimit (0, 7, (int)(rateIdx + (kRateSlowest - rateIdx) * melt + 0.5f)); // toward slowest
         }
 
         // REKT: max drive + 3-bit + 1/16 gate + full wet
