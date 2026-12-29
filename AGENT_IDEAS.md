@@ -22,7 +22,32 @@ What the agent should focus on. Rewrite this freely.
 
 ## Ideas
 
-None pitched right now. The next run can add new ones.
+### 1. Stop old audio playing when bypass is switched
+
+Status: pitched
+
+- **Why:** The bypass delay only records while bypass is on, so switching to bypass first plays leftover audio from the last time it was used. In a test at 48 kHz, a silent input came out at 0.8 peak for 1332 samples (28 ms) with VOX on. The first use leaves a gap of the same length. Echo and reverb tails also freeze during bypass and come back when it is switched off (0.29 peak on a silent input after 10 seconds bypassed).
+- **What:** Feed the bypass delay all the time, add a short crossfade both ways, and clear old tails when the plugin comes back on. Add tests for each case.
+- **Size:** Small
+- **Risk:** Low. Only the moment of switching changes.
+
+### 2. Make the limiter catch peaks between samples
+
+Status: pitched
+
+- **Why:** The limiter only checks the samples themselves, so the real waveform can go over 0 dB and distort on playback or MP3/AAC export. Measured with 8x oversampling on the test song: FIZZY POP reaches +1.4 dB. With the input doubled, CLOUD SAVE reaches +1.3 dB and BUFFER UNDERRUN +1.0 dB.
+- **What:** Detect the in-between peaks in the HD limiter and hold them at 0 dB. Add a test across all HD presets. CLASSIC is unchanged.
+- **Size:** Medium
+- **Risk:** Loud HD patches get slightly quieter at their peaks, so existing HD presets change a little. It may add a few samples of latency and some CPU.
+
+### 3. Make "no" and "without" work in MAKE IT
+
+Status: pitched
+
+- **Why:** "no reverb" only skips the word reverb. "dreamy, no reverb" builds exactly the same patch as "dreamy", with Halo at 48%. "robot vocal without autotune" still sets Hard Tune to 100%.
+- **What:** Make a negated word switch off its effect in the finished patch, wherever it appears in the sentence, and show it in the message (for example "dreamy, no reverb"). Add tests.
+- **Size:** Small
+- **Risk:** Low. Only prompts that use "no", "not" or "without" change.
 
 ## Done
 
