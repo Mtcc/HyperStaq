@@ -1,681 +1,198 @@
 #include "PluginEditor.h"
+#include "Presets.h"
+#include "ui/StepGrid.h"
+#include "ui/Visualiser.h"
 
-//==============================================================================
-// Y2K Palette
-static const juce::Colour kBg       (0xff0a0a0f);
-static const juce::Colour kPanel    (0xff0c0c1a);
-static const juce::Colour kHotPink  (0xffff2d95);
-static const juce::Colour kCyan     (0xff00ffff);
-static const juce::Colour kPurple   (0xff9b59f5);
-static const juce::Colour kWhite    (0xffe0e0f0);
-static const juce::Colour kText     (0xff889099);
-static const juce::Colour kDim      (0xff1a1a2e);
-static const juce::Colour kTrack    (0xff2a2a2a);
-static const juce::Colour kKnobBody (0xff151515);
-static const juce::Colour kScopeBg  (0xff060610);
+using namespace ui;
 
-static const juce::Colour kColCrush  = kCyan;
-static const juce::Colour kColDrive  = kHotPink;
-static const juce::Colour kColFilter = kPurple;
-static const juce::Colour kColGate   = kCyan;
-static const juce::Colour kColMix    = kHotPink;
-
-//==============================================================================
-static juce::Font crtFont (float size, bool bold = false)
+namespace
 {
-    auto opts = juce::FontOptions (size).withName ("Menlo");
-    if (bold) opts = opts.withStyle ("Bold");
-    return juce::Font (opts);
+juce::File presetFolder()
+{
+    auto d = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory);
+   #if JUCE_MAC
+    d = d.getChildFile ("Application Support");
+   #endif
+    return d.getChildFile ("HyperStaq/HyperCrush/Presets");
 }
 
-//==============================================================================
-class CrushLookAndFeel  : public juce::LookAndFeel_V4
+struct PanelInfo { const char* title; int x, y, w, h; juce::Colour c; };
+constexpr int yA = 68, hA = 262, yB = 338, hB = 104, yC = 450, yD = 624, hP = 166;
+enum { pMacro, pMod, pGlitch, pVox, pCrush, pDrive, pFilter, pGate, pNeon, pHyper, pEcho, pHalo, pGloss, pOut, numPanels };
+const PanelInfo panels[numPanels] = {
+    { "MACROS", 14, yA, 300, hA, pink },      { "MODULATION", 890, yA, 336, hA, lime },  { "GLITCH", 14, yB, 1212, hB, pink },
+    { "VOX", 14, yC, 330, hP, violet },       { "CRUSH", 352, yC, 250, hP, cyan },       { "SMASH", 610, yC, 190, hP, pink },   { "FILTER", 808, yC, 250, hP, violet }, { "GATE", 1066, yC, 160, hP, cyan },
+    { "NEON", 14, yD, 260, hP, cyan },        { "HYPER", 282, yD, 170, hP, pink },       { "ECHO", 460, yD, 180, hP, blue },    { "HALO", 648, yD, 240, hP, violet },   { "GLOSS", 896, yD, 98, hP, lime }, { "OUTPUT", 1002, yD, 224, hP, peach } };
+
+struct Backdrop : juce::Component
 {
-public:
-    CrushLookAndFeel()
+    Backdrop() { setOpaque (true); setBufferedToImage (true); setInterceptsMouseClicks (false, false); }
+    void paint (juce::Graphics& g) override
     {
-        setColour (juce::Slider::textBoxBackgroundColourId,  juce::Colour (0x00000000));
-        setColour (juce::Slider::textBoxOutlineColourId,     juce::Colour (0x00000000));
-        setColour (juce::Slider::textBoxTextColourId,        juce::Colour (0xff667788));
-        setColour (juce::Slider::textBoxHighlightColourId,   kCyan.withAlpha (0.2f));
-        setColour (juce::ComboBox::backgroundColourId,       juce::Colour (0xff101018));
-        setColour (juce::ComboBox::outlineColourId,          kCyan.withAlpha (0.5f));
-        setColour (juce::ComboBox::textColourId,             kCyan);
-        setColour (juce::ComboBox::arrowColourId,            kCyan);
-        setColour (juce::PopupMenu::backgroundColourId,      juce::Colour (0xff101018));
-        setColour (juce::PopupMenu::textColourId,            kWhite);
-        setColour (juce::PopupMenu::headerTextColourId,      kText);
-        setColour (juce::PopupMenu::highlightedBackgroundColourId, kCyan.withAlpha (0.15f));
-        setColour (juce::PopupMenu::highlightedTextColourId, kCyan);
-        setColour (juce::TooltipWindow::backgroundColourId,  juce::Colour (0xf0101018));
-        setColour (juce::TooltipWindow::textColourId,        kCyan);
-        setColour (juce::TooltipWindow::outlineColourId,     kCyan.withAlpha (0.3f));
-    }
+        auto r = getLocalBounds().toFloat();
+        juce::ColourGradient bg (bg1, 0, 0, bg0, r.getWidth(), r.getHeight(), false); g.setGradientFill (bg); g.fillAll();
+        auto blob = [&] (float x, float y, float rad, juce::Colour c) { g.setGradientFill ({ c, x, y, c.withAlpha (0.0f), x + rad, y, true }); g.fillEllipse (x - rad, y - rad, rad * 2, rad * 2); };
+        blob (150, 40, 420, pink.withAlpha (0.20f)); blob (1130, 240, 460, violet.withAlpha (0.20f)); blob (330, 790, 480, cyan.withAlpha (0.12f)); blob (960, 800, 380, pink.withAlpha (0.12f));
+        juce::Random rng (3); for (int i = 0; i < 26; ++i) { g.setColour (juce::Colours::white.withAlpha (0.10f + rng.nextFloat() * 0.25f)); g.fillPath (sparkle (rng.nextFloat() * r.getWidth(), rng.nextFloat() * r.getHeight(), 2 + rng.nextFloat() * 5)); }
 
-    void drawRotarySlider (juce::Graphics& g,
-                           int x, int y, int width, int height,
-                           float sliderPos,
-                           float startAngle, float endAngle,
-                           juce::Slider& slider) override
-    {
-        const float cx = x + width  * 0.5f;
-        const float cy = y + height * 0.5f;
-        const float r  = juce::jmin (width, height) * 0.5f - 2.0f;
-        if (r <= 1.0f) return;
-
-        const float arcR  = r - 2.0f;
-        const float angle = startAngle + sliderPos * (endAngle - startAngle);
-
-        auto accentVar = slider.getProperties()["accentColour"];
-        const juce::Colour accent = accentVar.isVoid()
-            ? kCyan : juce::Colour ((juce::uint32)(juce::int64) accentVar);
-
-        // Dark body (flat)
-        const float bodyR = arcR - 5.0f;
-        if (bodyR > 0.0f)
+        // chrome wordmark
+        juce::Path logo; float pen = 0; const auto lf = display (33.0f);
+        for (auto ch : juce::String ("HYPERCRUSH"))
         {
-            g.setColour (kKnobBody);
-            g.fillEllipse (cx - bodyR, cy - bodyR, bodyR * 2.0f, bodyR * 2.0f);
+            juce::GlyphArrangement ga; ga.addLineOfText (lf, juce::String::charToString (ch), 0, 0); juce::Path one; ga.createPath (one);
+            logo.addPath (one, juce::AffineTransform::translation (pen - one.getBounds().getX(), 0)); pen += one.getBounds().getWidth() + 4.5f;
         }
+        logo.applyTransform (juce::AffineTransform::translation (-logo.getBounds().getX(), -logo.getBounds().getY()).followedBy (juce::AffineTransform::shear (-0.14f, 0)).translated (28, 20)); const auto lb = logo.getBounds();
+        for (float w : { 16.0f, 10.0f, 5.5f }) { g.setColour (pink.withAlpha (0.10f)); g.strokePath (logo, juce::PathStrokeType (w, juce::PathStrokeType::curved)); }
+        g.setColour (juce::Colour (0xffb0126a)); g.fillPath (logo, juce::AffineTransform::translation (1.6f, 2.4f)); g.setColour (cyan.withAlpha (0.8f)); g.fillPath (logo, juce::AffineTransform::translation (-1.3f, 0.6f));
+        g.setGradientFill (chrome (lb, pink)); g.fillPath (logo);
+        g.setColour (juce::Colours::white); g.fillPath (sparkle (lb.getRight() - 1, lb.getY() + 1, 12)); g.fillPath (sparkle (lb.getX() + 2, lb.getBottom() - 1, 7));
 
-        // Track arc
-        {
-            juce::Path t;
-            t.addCentredArc (cx, cy, arcR, arcR, 0.0f, startAngle, endAngle, true);
-            g.setColour (kTrack);
-            g.strokePath (t, juce::PathStrokeType (2.5f,
-                juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        }
-
-        // Value arc with soft glow
-        if (sliderPos > 0.0001f)
-        {
-            juce::Path a;
-            a.addCentredArc (cx, cy, arcR, arcR, 0.0f, startAngle, angle, true);
-            g.setColour (accent.withAlpha (0.08f));
-            g.strokePath (a, juce::PathStrokeType (8.0f,
-                juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-            g.setColour (accent.withAlpha (0.85f));
-            g.strokePath (a, juce::PathStrokeType (2.5f,
-                juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        }
-
-        // Glowing dot on arc
-        {
-            const float dotX = cx + std::sin (angle) * arcR;
-            const float dotY = cy - std::cos (angle) * arcR;
-            g.setColour (accent.withAlpha (0.2f));
-            g.fillEllipse (dotX - 5.0f, dotY - 5.0f, 10.0f, 10.0f);
-            g.setColour (accent);
-            g.fillEllipse (dotX - 2.5f, dotY - 2.5f, 5.0f, 5.0f);
-        }
-    }
-
-    void drawToggleButton (juce::Graphics& g, juce::ToggleButton& btn,
-                           bool /*highlighted*/, bool /*down*/) override
-    {
-        const bool on = btn.getToggleState();
-        auto b = btn.getLocalBounds().toFloat().reduced (3.0f);
-
-        auto accentVar = btn.getProperties()["accentColour"];
-        const juce::Colour accent = accentVar.isVoid()
-            ? kHotPink : juce::Colour ((juce::uint32)(juce::int64) accentVar);
-
-        g.setColour (on ? accent.withAlpha (0.15f) : juce::Colour (0xff0e0e1a));
-        g.fillRoundedRectangle (b, 4.0f);
-        g.setColour (on ? accent.withAlpha (0.5f) : kDim);
-        g.drawRoundedRectangle (b.reduced (0.5f), 4.0f, 1.0f);
-        g.setColour (on ? accent : kText);
-        g.setFont (crtFont (10.0f, true));
-        g.drawText (on ? "PRE" : "POST", btn.getLocalBounds(), juce::Justification::centred);
+        for (auto& p : panels) glassPanel (g, juce::Rectangle<int> (p.x, p.y, p.w, p.h).toFloat(), p.c, p.title);
     }
 };
+} // namespace
 
 //==============================================================================
-// Scope
-
-void ScopeComponent::updateScope()
+struct HyperCrushEditor::Content : juce::Component
 {
-    const int size = HyperCrushProcessor::SCOPE_SIZE;
-    int wp = processor.scopeWritePos.load (std::memory_order_relaxed);
-    bool hasSignal = false;
-    for (int i = 0; i < size; ++i)
+    HyperCrushProcessor& proc;
+    Backdrop backdrop; Visualiser vis; StepGrid grid; BrushPalette brushes; Meter meter; LfoView lfo1v, lfo2v; FilterView curve;
+    juce::OwnedArray<Knob> knobs; juce::OwnedArray<Combo> combos; juce::OwnedArray<Pill> pills; juce::OwnedArray<AmountBar> bars; juce::Array<juce::Component*> hdOnly;
+    Pill prev { "<", "<", pink }, next { ">", ">", pink }, name { "INIT", "INIT", pink }, save { "SAVE", "SAVE", cyan }, undo { "UNDO", "UNDO", cyan }, ab { "A", "B", lime }, engine { "CLASSIC", "HD ENGINE", lime };
+    Pill make { "MAKE IT", "MAKE IT", pink }, mutate { "MUTATE", "MUTATE", violet }, dice { "ROLL", "ROLL", pink }, clear { "CLEAR", "CLEAR", dim };
+    juce::TextEditor prompt; juce::Slider weird; juce::Random rng; std::vector<std::pair<juce::ValueTree, juce::String>> history; juce::ValueTree other; juce::String otherName; std::unique_ptr<juce::FileChooser> chooser; bool lastHd = true; int frame = 0;
+
+    explicit Content (HyperCrushProcessor& p) : proc (p), vis (p), grid (p), brushes (grid), meter (p), lfo1v (p, 0, cyan), lfo2v (p, 1, pink), curve (p)
     {
-        int idx = (wp + i) % size;
-        float v = processor.scopeBuffer[idx].load (std::memory_order_relaxed);
-        displayBuffer[(size_t) i] = v;
-        if (std::abs (v) > 0.0001f) hasSignal = true;
-    }
-    if (!hasSignal)
-        idlePhase += 0.04f;
-}
+        setSize (kW, kH); addAndMakeVisible (backdrop); backdrop.setBounds (getLocalBounds());
+        for (auto* c : std::initializer_list<juce::Component*> { &vis, &grid, &brushes, &meter, &lfo1v, &lfo2v, &curve, &prev, &next, &name, &save, &undo, &ab, &engine, &make, &mutate, &dice, &clear, &prompt, &weird }) addAndMakeVisible (c);
 
-void ScopeComponent::paint (juce::Graphics& g)
-{
-    auto bounds = getLocalBounds().toFloat();
+        // ---- top bar ----
+        name.setBounds (478, 16, 250, 32); prev.setBounds (438, 16, 34, 32); next.setBounds (734, 16, 34, 32); save.setBounds (782, 18, 66, 28); undo.setBounds (854, 18, 66, 28); ab.setBounds (926, 18, 44, 28); engine.setBounds (1090, 18, 136, 28);
+        engine.bind (p, "engine"); engine.setTooltip ("HD: the v3 engine. CLASSIC: the original v2 sound, used automatically by sessions saved before v3.");
+        name.onClick = [this] { presetMenu(); }; prev.onClick = [this] { stepPreset (-1); }; next.onClick = [this] { stepPreset (1); }; save.onClick = [this] { savePreset(); };
+        undo.setTooltip ("Undo the last preset, MAKE IT, MUTATE or ROLL"); undo.onClick = [this] { if (history.empty()) return; auto h = history.back(); history.pop_back(); restore (h.first, h.second); vis.say ("Undone"); };
+        ab.setClickingTogglesState (true); ab.setTooltip ("Flip between two versions of the patch");
+        ab.onClick = [this] { auto cur = proc.apvts.copyState(); auto curName = proc.presetName; if (other.isValid()) restore (other, otherName); other = cur; otherName = curName; };
 
-    g.setColour (kScopeBg);
-    g.fillRoundedRectangle (bounds, 6.0f);
-    g.setColour (kPurple.withAlpha (0.2f));
-    g.drawRoundedRectangle (bounds.reduced (0.5f), 6.0f, 1.0f);
+        // ---- centre: visualiser + prompt ----
+        vis.setBounds (322, yA, 560, 222);
+        prompt.setBounds (334, yA + 231, 262, 26); prompt.setFont (label (14, false)); prompt.setTextToShowWhenEmpty ("describe a sound: glittery robot vocal, chopped", dim); prompt.setIndents (10, 4); prompt.onReturnKey = [this] { runPrompt(); }; prompt.setInputRestrictions (160); prompt.setTitle ("Describe a sound");
+        make.setBounds (602, yA + 230, 80, 28); make.solid = true; make.setTooltip ("Builds a patch from your words. Runs offline on a built-in word list."); make.onClick = [this] { runPrompt(); };
+        mutate.setBounds (692, yA + 230, 80, 28); mutate.setTooltip ("Makes a new variation of the current patch"); mutate.onClick = [this] { remember(); hc::applyPatch (proc.apvts, hc::mutatePatch (proc.apvts, (float) weird.getValue(), rng), false); vis.say ("Mutated. UNDO brings the last one back."); };
+        weird.setBounds (778, yA + 232, 100, 24); weird.setSliderStyle (juce::Slider::LinearBar); weird.setRange (0, 1); weird.setValue (0.45); weird.setTextBoxStyle (juce::Slider::NoTextBox, true, 0, 0); weird.setTooltip ("Weirdness: how far MUTATE is allowed to go"); weird.setTitle ("Weirdness"); weird.setAlpha (0.0f + 0.011f);
 
-    // Grid lines at 25%, 50%, 75%
-    g.setColour (kPurple.withAlpha (0.07f));
-    for (int i = 1; i <= 3; ++i)
-    {
-        float gy = bounds.getY() + (float) i * bounds.getHeight() / 4.0f;
-        g.drawHorizontalLine ((int) gy, bounds.getX() + 4.0f, bounds.getRight() - 4.0f);
-    }
+        // ---- macros ----
+        knob ("macroGlitch", "GLITCH", cyan, "Random synced buffer glitches + crush", 24, yA + 30, 136, 112, false, Knob::Big); knob ("macroMelt", "MELT", violet, "Tape wobble, sinking filter, long reverb", 168, yA + 30, 136, 112, false, Knob::Big);
+        knob ("macroRekt", "REKT", pink, "Heavy drive, crush and squash", 24, yA + 146, 136, 112, false, Knob::Big); knob ("macroVibe", "VIBE", lime, "Wide, glossy, shimmery", 168, yA + 146, 136, 112, false, Knob::Big);
 
-    const auto bufSize = displayBuffer.size();
-    if (bufSize < 2) return;
-
-    float w  = bounds.getWidth();
-    float h  = bounds.getHeight();
-    float cy = bounds.getCentreY();
-
-    bool hasSignal = false;
-    for (size_t i = 0; i < bufSize && !hasSignal; ++i)
-        if (std::abs (displayBuffer[i]) > 0.0001f) hasSignal = true;
-
-    juce::Path waveform;
-    for (size_t i = 0; i < bufSize; ++i)
-    {
-        float px = bounds.getX() + (float) i / (float)(bufSize - 1) * w;
-        float val = hasSignal
-            ? juce::jlimit (-1.0f, 1.0f, displayBuffer[i])
-            : std::sin (idlePhase + (float) i * 0.05f) * 0.15f;
-        float py = cy - val * h * 0.42f;
-        if (i == 0) waveform.startNewSubPath (px, py);
-        else        waveform.lineTo (px, py);
-    }
-
-    // Glow
-    g.setColour (kCyan.withAlpha (0.05f));
-    g.strokePath (waveform, juce::PathStrokeType (10.0f));
-    g.setColour (kCyan.withAlpha (0.12f));
-    g.strokePath (waveform, juce::PathStrokeType (4.0f));
-
-    // Chromatic aberration ghost
-    {
-        juce::Path ghost;
-        for (size_t i = 0; i < bufSize; ++i)
+        // ---- modulation ----
         {
-            float px = bounds.getX() + 1.0f + (float) i / (float)(bufSize - 1) * w;
-            float val = hasSignal
-                ? juce::jlimit (-1.0f, 1.0f, displayBuffer[i])
-                : std::sin (idlePhase + (float) i * 0.05f) * 0.15f;
-            float py = cy - val * h * 0.42f + 2.0f;
-            if (i == 0) ghost.startNewSubPath (px, py);
-            else        ghost.lineTo (px, py);
-        }
-        g.setColour (kHotPink.withAlpha (0.12f));
-        g.strokePath (ghost, juce::PathStrokeType (2.0f));
-    }
-
-    // Main waveform
-    g.setColour (kCyan.withAlpha (0.9f));
-    g.strokePath (waveform, juce::PathStrokeType (2.0f));
-
-    // Scanlines
-    g.setColour (juce::Colour (0x08000000));
-    for (int sy = (int) bounds.getY(); sy < (int) bounds.getBottom(); sy += 2)
-        g.fillRect ((int) bounds.getX(), sy, (int) bounds.getWidth(), 1);
-}
-
-//==============================================================================
-// Presets
-
-const std::vector<PresetEntry>& HyperCrushEditor::getPresets()
-{
-    static const std::vector<PresetEntry> presets = {
-        //                  name              bitD   ds     drv    pre    hpf     lpf      reso    rate  dep   wet
-        /* 0  */ { "INIT",          16.0f,  1.0f,  0.0f,  true,  20.f,   20000.f, 0.707f, 3.f,  0.0f, 1.0f  },
-        /* 1  */ { "TUTORIAL",      10.0f,  1.0f,  2.0f,  false, 20.f,   5000.f,  0.707f, 3.f,  0.4f, 0.6f  },
-        /* 2  */ { "GECKO",          3.0f,  7.2f,  8.0f,  true,  1800.f, 20000.f, 7.8f,   1.f,  1.0f, 1.0f  },
-        /* 3  */ { "BRAT",           8.0f,  1.0f,  5.0f,  false, 20.f,   4000.f,  4.4f,   2.f,  0.7f, 0.8f  },
-        /* 4  */ { "OIL",            6.0f, 16.5f,  3.0f,  false, 20.f,   1200.f,  8.85f,  3.f,  0.0f, 0.9f  },
-        /* 5  */ { "DRAIN",         12.0f, 25.8f,  1.5f,  false, 20.f,   2500.f,  2.18f,  4.f,  0.3f, 0.5f  },
-        /* 6  */ { "PC",             7.0f,  1.0f,  4.0f,  true,  800.f,  6000.f,  5.13f,  2.f,  0.5f, 0.75f },
-        /* 7  */ { "NOIDED",         2.0f,  5.65f, 9.0f,  true,  500.f,  20000.f, 0.97f,  0.f,  1.0f, 1.0f  },
-        /* 8  */ { "SLAYY",          9.0f,  1.0f,  4.5f,  false, 20.f,   3500.f,  5.94f,  3.f,  0.6f, 0.7f  },
-        /* 9  */ { "GLASSBREAK",     5.0f, 10.3f,  6.0f,  false, 20.f,   900.f,   6.83f,  2.f,  0.8f, 0.85f },
-        /* 10 */ { "NIGHTCORE",     10.0f, 28.9f,  2.0f,  true,  500.f,  20000.f, 0.707f, 0.f,  0.6f, 0.5f  },
-        /* 11 */ { "TAPE MELT",     12.0f, 19.6f,  2.0f,  false, 20.f,   3000.f,  1.46f,  3.f,  0.0f, 0.6f  },
-        /* 12 */ { "CIRCUIT BENT",   2.0f,  4.1f,  0.0f,  true,  20.f,   20000.f, 0.707f, 3.f,  0.0f, 1.0f  },
-        /* 13 */ { "RADIO",          8.0f, 13.4f,  0.0f,  true,  300.f,  4500.f,  0.707f, 3.f,  0.0f, 0.8f  },
-        /* 14 */ { "STATIC",         1.0f,  2.55f, 1.0f,  false, 20.f,   20000.f, 0.707f, 3.f,  0.0f, 0.3f  },
-    };
-    return presets;
-}
-
-juce::Colour HyperCrushEditor::getPresetColour (int index) const
-{
-    // Aggressive → hot pink
-    if (index == 2 || index == 7 || index == 12) return kHotPink;
-    // Smooth → purple
-    if (index == 4 || index == 5 || index == 11) return kPurple;
-    // Default → cyan
-    return kCyan;
-}
-
-//==============================================================================
-// Layout constants
-static constexpr int kTitleH    = 40;
-static constexpr int kMacroH    = 124;
-static constexpr int kScopeH    = 132;
-static constexpr int kNumCols   = 6;
-static constexpr int kPad       = 10;
-static constexpr int kCtrlDiam  = 65;
-static constexpr int kLblH      = 13;
-static constexpr int kTxtBoxH   = 14;
-
-struct SectionInfo { const char* label; int colStart; int colSpan; juce::Colour colour; };
-static const SectionInfo kSections[] = {
-    { "CRUSH",  0, 2, kColCrush  },
-    { "DRIVE",  2, 1, kColDrive  },
-    { "FILTER", 3, 1, kColFilter },
-    { "GATE",   4, 1, kColGate   },
-    { "MIX",    5, 1, kColMix    },
-};
-
-//==============================================================================
-HyperCrushEditor::HyperCrushEditor (HyperCrushProcessor& p)
-    : AudioProcessorEditor (&p), processorRef (p), scopeComponent (p)
-{
-    setSize (820, 660);
-    setResizable (false, false);
-
-    lnf = std::make_unique<CrushLookAndFeel>();
-
-    // Tooltip window
-    tooltipWindow = std::make_unique<juce::TooltipWindow> (this, 1000);
-    tooltipWindow->setLookAndFeel (lnf.get());
-
-    addAndMakeVisible (scopeComponent);
-
-    // --- Preset box with categories ---
-    presetBox.setLookAndFeel (lnf.get());
-    presetBox.setTextWhenNothingSelected ("PRESETS");
-
-    auto& presets = getPresets();
-    presetBox.addSectionHeading (juce::String::fromUTF8 ("\xe2\x80\x94 ESSENTIALS \xe2\x80\x94"));
-    presetBox.addItem (presets[0].name,  1);
-    presetBox.addItem (presets[1].name,  2);
-    presetBox.addSectionHeading (juce::String::fromUTF8 ("\xe2\x80\x94 ARTISTS \xe2\x80\x94"));
-    for (int i = 2; i <= 10; ++i)
-        presetBox.addItem (presets[(size_t) i].name, i + 1);
-    presetBox.addSectionHeading (juce::String::fromUTF8 ("\xe2\x80\x94 TEXTURES \xe2\x80\x94"));
-    for (int i = 11; i <= 14; ++i)
-        presetBox.addItem (presets[(size_t) i].name, i + 1);
-
-    presetBox.onChange = [this]() {
-        int id = presetBox.getSelectedId();
-        if (id > 0)
-        {
-            applyPreset (id - 1);
-            presetBox.setColour (juce::ComboBox::textColourId, getPresetColour (id - 1));
-        }
-    };
-    presetBox.setTooltip ("Select a preset");
-    addAndMakeVisible (presetBox);
-
-    // --- Setup helper ---
-    auto setupSlider = [&](juce::Slider& sl, juce::Label& lb,
-                           const juce::String& txt, juce::Colour accent,
-                           const juce::String& tip)
-    {
-        sl.setSliderStyle   (juce::Slider::RotaryVerticalDrag);
-        sl.setTextBoxStyle  (juce::Slider::TextBoxBelow, false, 56, kTxtBoxH);
-        sl.setLookAndFeel   (lnf.get());
-        sl.getProperties().set ("accentColour", (juce::int64)(juce::uint32) accent.getARGB());
-        sl.setColour (juce::Slider::textBoxTextColourId, accent.withAlpha (0.7f));
-        sl.setTooltip (tip);
-        addAndMakeVisible (sl);
-
-        lb.setText              (txt, juce::dontSendNotification);
-        lb.setJustificationType (juce::Justification::centred);
-        lb.setColour            (juce::Label::textColourId, kWhite);
-        lb.setFont              (crtFont (9.0f, true));
-        addAndMakeVisible (lb);
-    };
-
-    // Macros
-    setupSlider (glitchSlider, glitchLabel, "GLITCH", kCyan,     "Macro - Crush + Drive + Fast Gate");
-    setupSlider (meltSlider,   meltLabel,   "MELT",   kPurple,   "Macro - LP Sweep + Resonance + Slow Gate");
-    setupSlider (rektSlider,   rektLabel,   "REKT",   kHotPink,  "Macro - Max Destruction");
-    setupSlider (vibeSlider,   vibeLabel,   "VIBE",   kWhite,    "Macro - Subtle Texture");
-
-    // Controls
-    setupSlider (bitDepthSlider,     bitDepthLabel,     "CRUNCH",  kColCrush,  "Bit Depth - 1 to 16 bits");
-    setupSlider (downsampleSlider,   downsampleLabel,   "MANGLE",  kColCrush,  "Sample Rate Reduction - 1x to 32x");
-    setupSlider (driveSlider,        driveLabel,        "SMASH",   kColDrive,  "Drive - 0 to 40 dB");
-    setupSlider (hpfCutoffSlider,    hpfCutoffLabel,    "SLICE",   kColFilter, "HP Filter Cutoff - 20 Hz to 20 kHz");
-    setupSlider (lpfCutoffSlider,    lpfCutoffLabel,    "SCREAM",  kColFilter, "LP Filter Cutoff - 20 Hz to 20 kHz");
-    setupSlider (filterResoSlider,   filterResoLabel,   "RESO",    kColFilter, "Filter Resonance - 0.5 to 10 Q");
-    setupSlider (stutterRateSlider,  stutterRateLabel,  "STUTTER", kColGate,   "Gate Rate - 1/32 to 4 bars");
-    setupSlider (stutterDepthSlider, stutterDepthLabel, "CHOP",    kColGate,   "Gate Depth - 0% to 100%");
-    setupSlider (dryWetSlider,       dryWetLabel,       "BLEND",   kColMix,    "Dry/Wet Mix - 0% to 100%");
-
-    // CLIP toggle
-    clipPreButton.getProperties().set ("accentColour", (juce::int64)(juce::uint32) kColDrive.getARGB());
-    clipPreButton.setLookAndFeel (lnf.get());
-    clipPreButton.setTooltip ("Clip Mode - PRE or POST drive");
-    addAndMakeVisible (clipPreButton);
-    clipPreLabel.setText            ("CLIP", juce::dontSendNotification);
-    clipPreLabel.setJustificationType (juce::Justification::centred);
-    clipPreLabel.setColour          (juce::Label::textColourId, kWhite);
-    clipPreLabel.setFont            (crtFont (9.0f, true));
-    addAndMakeVisible (clipPreLabel);
-
-    // APVTS attachments
-    auto& av = processorRef.apvts;
-    bitDepthAtt     = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (av, "bitDepth",      bitDepthSlider);
-    downsampleAtt   = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (av, "downsample",    downsampleSlider);
-    driveAtt        = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (av, "drive",         driveSlider);
-    hpfCutoffAtt    = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (av, "hpfCutoff",     hpfCutoffSlider);
-    lpfCutoffAtt    = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (av, "lpfCutoff",     lpfCutoffSlider);
-    filterResoAtt   = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (av, "filterReso",    filterResoSlider);
-    stutterRateAtt  = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (av, "stutterRate",   stutterRateSlider);
-    stutterDepthAtt = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (av, "stutterDepth",  stutterDepthSlider);
-    dryWetAtt       = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (av, "dryWet",        dryWetSlider);
-    clipPreAtt      = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (av, "clipPre",       clipPreButton);
-    glitchAtt       = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (av, "macroGlitch",   glitchSlider);
-    meltAtt         = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (av, "macroMelt",     meltSlider);
-    rektAtt         = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (av, "macroRekt",     rektSlider);
-    vibeAtt         = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (av, "macroVibe",     vibeSlider);
-
-    startTimerHz (30);
-}
-
-HyperCrushEditor::~HyperCrushEditor()
-{
-    stopTimer();
-    tooltipWindow->setLookAndFeel (nullptr);
-    tooltipWindow.reset();
-    for (auto* sl : { &glitchSlider, &meltSlider, &rektSlider, &vibeSlider,
-                      &bitDepthSlider, &downsampleSlider, &driveSlider,
-                      &hpfCutoffSlider, &lpfCutoffSlider, &filterResoSlider,
-                      &stutterRateSlider, &stutterDepthSlider,
-                      &dryWetSlider })
-        sl->setLookAndFeel (nullptr);
-    clipPreButton.setLookAndFeel (nullptr);
-    presetBox.setLookAndFeel (nullptr);
-}
-
-//==============================================================================
-void HyperCrushEditor::applyPreset (int index)
-{
-    auto& presets = getPresets();
-    if (index < 0 || index >= (int) presets.size()) return;
-    const auto& pr = presets[(size_t) index];
-
-    auto& av = processorRef.apvts;
-    auto setParam = [&](const juce::String& id, float val) {
-        if (auto* p = av.getParameter (id))
-            p->setValueNotifyingHost (p->convertTo0to1 (val));
-    };
-
-    setParam ("bitDepth",      pr.bitDepth);
-    setParam ("downsample",    pr.downsample);
-    setParam ("drive",         pr.drive);
-    setParam ("clipPre",       pr.clipPre ? 1.0f : 0.0f);
-    setParam ("hpfCutoff",     pr.hpfCutoff);
-    setParam ("lpfCutoff",     pr.lpfCutoff);
-    setParam ("filterReso",    pr.filterReso);
-    setParam ("stutterRate",   pr.stutterRate);
-    setParam ("stutterDepth",  pr.stutterDepth);
-    setParam ("dryWet",        pr.dryWet);
-
-    setParam ("macroGlitch", 0.0f);
-    setParam ("macroMelt",   0.0f);
-    setParam ("macroRekt",   0.0f);
-    setParam ("macroVibe",   0.0f);
-}
-
-//==============================================================================
-void HyperCrushEditor::timerCallback()
-{
-    scopeComponent.updateScope();
-    scopeComponent.repaint();
-
-    animTime += 1.0f / 30.0f;
-    scanlineOffset += 0.5f;
-    if (scanlineOffset > 4.0f) scanlineOffset -= 4.0f;
-
-    ++glitchCounter;
-    if (glitchCounter % 5 == 0)
-    {
-        glitchBars.clear();
-        if (rng.nextFloat() < 0.25f)
-        {
-            int n = rng.nextInt (3) + 1;
-            for (int i = 0; i < n; ++i)
+            const int x = 898, y = yA + 31; lfoRow (1, x, y, cyan, lfo1v); lfoRow (2, x, y + 27, pink, lfo2v);
+            knob ("evolve", "EVOLVE", lime, "Moves the whole patch to new variations as the song plays. Follows song position, so bounces match playback.", 1150, yA + 26, 70, 62); combo ("evolveRate", lime, 1056, yA + 3, 0, 0);
+            combos.getLast()->setBounds (1146, yA + 3, 76, 19); combos.getLast()->setTooltip ("How often EVOLVE changes direction");
+            for (int i = 0; i < hc::kNumSlots; ++i)
             {
-                GlitchBar bar;
-                bar.y      = rng.nextInt (getHeight());
-                bar.h      = rng.nextInt (3) + 1;
-                bar.offset = rng.nextFloat() * 6.0f - 3.0f;
-                juce::Colour colors[] = { kHotPink, kCyan, kPurple };
-                bar.colour = colors[rng.nextInt (3)].withAlpha (rng.nextFloat() * 0.05f + 0.02f);
-                glitchBars.push_back (bar);
+                const int yy = yA + 94 + i * 27; combo (hc::modId (i, "Src"), lime, x, yy, 84, 22); auto* b = bars.add (new AmountBar (p, hc::modId (i, "Amt"))); addAndMakeVisible (b); hdOnly.add (b); b->setBounds (x + 90, yy, 120, 22); b->setTooltip ("Amount. Double-click for zero."); combo (hc::modId (i, "Dst"), lime, x + 216, yy, 104, 22);
             }
         }
+
+        // ---- glitch ----
+        pill ("glitchOn", "OFF", "ON", pink, 96, yB + 4, 44, 18); brushes.setBounds (24, yB + 31, 316, 64); grid.setBounds (350, yB + 30, 640, 72); hdOnly.add (&grid); hdOnly.add (&brushes); grid.onPaint = [this] { setParam ("glitchOn", 1); };
+        dice.setBounds (350, yB + 4, 50, 18); dice.setTooltip ("Roll a new glitch pattern"); dice.onClick = [this] { remember(); setParam ("glitchOn", 1); for (int i = 0; i < 16; ++i) setParam (hc::stepId (i), i % 4 != 0 && rng.nextFloat() < 0.42f ? (float) (1 + rng.nextInt (7)) : 0.0f); };
+        clear.setBounds (406, yB + 4, 50, 18); clear.onClick = [this] { remember(); for (int i = 0; i < 16; ++i) setParam (hc::stepId (i), 0); }; hdOnly.add (&dice); hdOnly.add (&clear);
+        combo ("glitchRate", pink, 1000, yB + 50, 62, 22, "Step length"); knob ("glitchAmt", "Amount", pink, "Glitch mix", 1070, yB + 28, 72, 72); knob ("glitchChance", "Chance", pink, "How often each step fires", 1146, yB + 28, 72, 72);
+
+        // ---- row C ----
+        const int k = 78, kh = 84, ky = 32, fy = 132;
+        pill ("voxOn", "OFF", "ON", violet, 76, yC + 4, 44, 18); knob ("pitch", "Pitch", violet, "Pitch shift in semitones", 22, yC + ky, 100, kh + 8); knob ("formant", "Formant", violet, "Smaller or bigger throat without changing the note (VOICE mode)", 128, yC + ky, 100, kh + 8); knob ("tune", "Hard Tune", pink, "Snaps the voice to the key. 100% is the full robot (VOICE mode)", 234, yC + ky, 100, kh + 8);
+        combo ("voxMode", violet, 26, yC + fy, 84, 24, "VOICE for one singer, POLY for chords and full mixes"); combo ("key", violet, 118, yC + fy, 66, 24, "Song key. Also tunes NEON."); combo ("scale", violet, 192, yC + fy, 138, 24, "Scale for Hard Tune");
+        knob ("bitDepth", "Crunch", cyan, "Bit depth, down to a true 1 bit", 358, yC + ky, k, kh + 8, false); knob ("downsample", "Mangle", cyan, "Sample rate reduction", 438, yC + ky, k, kh + 8, false); knob ("jitter", "Jitter", cyan, "Unstable clock: noisy, broken-hardware crush", 518, yC + ky, k, kh + 8);
+        pill ("autoGain", "LEVEL MATCH OFF", "LEVEL MATCH ON", cyan, 400, yC + fy + 1, 154, 22, "Keeps loudness steady so you hear tone, not volume");
+        knob ("drive", "Smash", pink, "Drive, 4x oversampled in HD", 650, yC + ky, 110, kh + 8, false); combo ("driveMode", pink, 620, yC + fy, 90, 24, "Drive character"); pill ("clipPre", "POST", "PRE", pink, 718, yC + fy + 1, 72, 22, "Drive before or after the crusher", false);
+        knob ("hpfCutoff", "Slice", violet, "High-pass cutoff", 814, yC + ky, k, kh + 8, false); knob ("lpfCutoff", "Scream", violet, "Low-pass cutoff", 894, yC + ky, k, kh + 8, false); knob ("filterReso", "Reso", violet, "Resonance", 974, yC + ky, k, kh + 8, false);
+        curve.setBounds (820, yC + 128, 226, 30);
+        knob ("stutterDepth", "Chop", cyan, "Gate depth", 1096, yC + ky, 100, kh + 8, false); combo ("stutterRate", cyan, 1096, yC + fy, 100, 24, "Gate speed", false);
+
+        // ---- row D ----
+        knob ("neonAmt", "Neon", cyan, "Chord-tuned metallic resonators", 22, yD + ky, k, kh + 8); knob ("neonTune", "Tune", cyan, "Shifts the resonator chord", 104, yD + ky, k, kh + 8); knob ("neonFb", "Ring", cyan, "How long the chord rings", 186, yD + ky, k, kh + 8); combo ("neonChord", cyan, 84, yD + fy, 120, 24, "Resonator chord");
+        knob ("hyperAmt", "Hyper", pink, "Supersaw-style unison on any sound", 288, yD + 46, k, kh + 8); knob ("hyperDetune", "Detune", pink, "Unison spread", 368, yD + 46, k, kh + 8);
+        knob ("echoMix", "Echo", blue, "Ping-pong delay that ducks under the source", 470, yD + ky, k, kh + 8); knob ("echoFb", "Repeat", blue, "Feedback", 552, yD + ky, k, kh + 8); combo ("echoTime", blue, 500, yD + fy, 100, 24, "Delay time");
+        knob ("haloMix", "Halo", violet, "Reverb", 654, yD + 46, k, kh + 8); knob ("haloSize", "Size", violet, "Decay time", 730, yD + 46, k, kh + 8); knob ("haloShimmer", "Shimmer", pink, "Octave-up angels in the tail", 806, yD + 46, k, kh + 8);
+        knob ("glossAmt", "Gloss", lime, "Three-band up and down compression", 904, yD + 46, 82, kh + 8);
+        knob ("width", "Width", peach, "Stereo width", 1006, yD + ky, 65, kh + 8); knob ("dryWet", "Blend", peach, "Dry / wet", 1071, yD + ky, 65, kh + 8, false); knob ("outGain", "Out", peach, "Output level", 1136, yD + ky, 65, kh + 8); pill ("limiter", "LIMITER OFF", "LIMITER ON", peach, 1016, yD + fy + 1, 120, 22, "Clean ceiling at 0 dBFS");
+        meter.setBounds (1204, yD + 34, 13, 120);
+        applyEngine();
     }
 
-    repaint();
-}
+    void paintOverChildren (juce::Graphics& g) override
+    {
+        // prompt field + weirdness slider skins
+        auto pr = prompt.getBounds().toFloat().expanded (2, 1); g.setColour (prompt.hasKeyboardFocus (true) ? cyan : violet.withAlpha (0.6f)); g.drawRoundedRectangle (pr, 13, 1.2f);
+        auto w = weird.getBounds().toFloat().reduced (0, 1); const float v = (float) weird.getValue(); g.setColour (juce::Colour (0xff120c20)); g.fillRoundedRectangle (w, 11);
+        { juce::Graphics::ScopedSaveState s (g); juce::Path c; c.addRoundedRectangle (w, 11); g.reduceClipRegion (c); g.setGradientFill ({ violet.withAlpha (0.35f), w.getX(), 0, pink.withAlpha (0.9f), w.getRight(), 0, false }); g.fillRect (w.withWidth (w.getWidth() * v)); }
+        g.setColour (violet.withAlpha (0.7f)); g.drawRoundedRectangle (w.reduced (0.5f), 11, 1); g.setFont (label (12)); g.setColour (juce::Colours::white); g.drawText ("WEIRD " + juce::String (juce::roundToInt (v * 100)), w, juce::Justification::centred);
+    }
+
+    // ---- builders ----
+    void knob (const juce::String& id, const juce::String& n, juce::Colour c, const juce::String& tip, int x, int y, int w, int h, bool hd = true, Knob::Size s = Knob::Small) { auto* q = knobs.add (new Knob (proc, id, n, c, tip, s)); addAndMakeVisible (q); q->setBounds (x, y, w, h); if (hd) hdOnly.add (q); }
+    void combo (const juce::String& id, juce::Colour c, int x, int y, int w, int h, const juce::String& tip = {}, bool hd = true) { auto* q = combos.add (new Combo (proc, id, c, tip)); addAndMakeVisible (q); q->setBounds (x, y, w, h); if (hd) hdOnly.add (q); }
+    void pill (const juce::String& id, const juce::String& off, const juce::String& on, juce::Colour c, int x, int y, int w, int h, const juce::String& tip = {}, bool hd = true) { auto* q = pills.add (new Pill (off, on, c)); q->bind (proc, id); q->setTooltip (tip); addAndMakeVisible (q); q->setBounds (x, y, w, h); if (hd) hdOnly.add (q); }
+    void lfoRow (int i, int x, int y, juce::Colour c, LfoView& v) { const auto s = "lfo" + juce::String (i); combo (s + "Rate", c, x, y, 68, 22, "LFO rate"); combo (s + "Shape", c, x + 74, y, 72, 22, "LFO shape"); v.setBounds (x + 152, y, 92, 22); }
+
+    void setParam (const juce::String& id, float v) { if (auto* p = proc.apvts.getParameter (id)) { p->beginChangeGesture(); p->setValueNotifyingHost (p->convertTo0to1 (v)); p->endChangeGesture(); } }
+    void remember() { history.emplace_back (proc.apvts.copyState(), proc.presetName); if (history.size() > 40) history.erase (history.begin()); }
+    void restore (const juce::ValueTree& t, const juce::String& n) { auto s = t.createCopy(); s.setProperty ("presetName", n, nullptr); proc.loadState (s); }
+
+    // ---- presets ----
+    void loadFactory (int i) { auto& l = hc::factoryPresets(); if (i < 0 || i >= (int) l.size()) return; remember(); hc::applyPatch (proc.apvts, l[(size_t) i].values, true); proc.presetName = l[(size_t) i].name; vis.accent = juce::Colour (l[(size_t) i].colour); vis.say (juce::String (l[(size_t) i].category) + "  /  " + l[(size_t) i].name); }
+    void stepPreset (int d) { auto& l = hc::factoryPresets(); int cur = 0; for (int i = 0; i < (int) l.size(); ++i) if (proc.presetName == l[(size_t) i].name) cur = i; loadFactory ((cur + d + (int) l.size()) % (int) l.size()); }
+    void loadFile (const juce::File& f) { if (auto x = juce::parseXML (f)) { auto t = juce::ValueTree::fromXml (*x); if (t.hasType (proc.apvts.state.getType())) { remember(); restore (t, f.getFileNameWithoutExtension()); vis.say ("Loaded " + f.getFileNameWithoutExtension()); return; } } vis.say ("That file is not a HyperCrush preset"); }
+    void presetMenu()
+    {
+        juce::PopupMenu m; m.setLookAndFeel (&getLookAndFeel()); auto& l = hc::factoryPresets(); juce::String cat; int inCol = 0;
+        for (int i = 0; i < (int) l.size(); ++i) { if (cat != l[(size_t) i].category) { cat = l[(size_t) i].category; if (inCol > 9) { m.addColumnBreak(); inCol = 0; } m.addSectionHeader (cat); ++inCol; } m.addColouredItem (i + 1, l[(size_t) i].name, juce::Colour (l[(size_t) i].colour).interpolatedWith (juce::Colours::white, 0.45f), true, proc.presetName == l[(size_t) i].name); ++inCol; }
+        auto files = presetFolder().findChildFiles (juce::File::findFiles, false, "*.hcpreset"); files.sort(); m.addColumnBreak(); m.addSectionHeader ("YOURS"); if (files.isEmpty()) m.addItem (9999, "Nothing saved yet", false);
+        for (int i = 0; i < files.size(); ++i) m.addItem (1000 + i, files[i].getFileNameWithoutExtension());
+        m.addSeparator(); m.addItem (9000, "Load from file...");
+        juce::Component::SafePointer<Content> s (this);
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (name), [s, files] (int r) { if (s == nullptr || r == 0) return; if (r < 1000) s->loadFactory (r - 1); else if (r == 9000) s->openPreset(); else if (r < 9000) s->loadFile (files[r - 1000]); });
+    }
+    void openPreset() { chooser = std::make_unique<juce::FileChooser> ("Load preset", presetFolder(), "*.hcpreset"); juce::Component::SafePointer<Content> s (this); chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [s] (const juce::FileChooser& c) { if (s != nullptr && c.getResult() != juce::File()) s->loadFile (c.getResult()); }); }
+    void savePreset()
+    {
+        presetFolder().createDirectory(); chooser = std::make_unique<juce::FileChooser> ("Save preset", presetFolder().getChildFile (juce::File::createLegalFileName (proc.presetName) + ".hcpreset"), "*.hcpreset"); juce::Component::SafePointer<Content> s (this);
+        chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting, [s] (const juce::FileChooser& c) {
+            auto f = c.getResult(); if (s == nullptr || f == juce::File()) return; f = f.withFileExtension ("hcpreset"); auto x = s->proc.apvts.copyState().createXml();
+            if (x != nullptr && x->writeTo (f)) { s->proc.presetName = f.getFileNameWithoutExtension(); s->vis.say ("Saved " + s->proc.presetName); } else s->vis.say ("Could not save there"); });
+    }
+    void runPrompt()
+    {
+        const auto text = prompt.getText().trim(); if (text.isEmpty()) { vis.say ("Type a few words first, like: dreamy underwater choir"); return; }
+        const auto r = hc::promptToPatch (text); if (r.values.isEmpty()) { vis.say ("No words I know in there. Try: glitter, crushed, robot, dreamy, chopped, metallic"); return; }
+        remember(); hc::applyPatch (proc.apvts, r.values, true); proc.presetName = text.toUpperCase().substring (0, 22).trim(); vis.accent = juce::Colour::fromHSV ((float) (text.hashCode() & 255) / 255.0f, 0.75f, 1.0f, 1.0f); vis.say (r.understood + (r.unknown.isEmpty() ? "" : "    (skipped: " + r.unknown + ")"));
+    }
+
+    void applyEngine() { lastHd = proc.apvts.getRawParameterValue ("engine")->load() > 0.5f; for (auto* c : hdOnly) { c->setEnabled (lastHd); if (dynamic_cast<Knob*> (c) == nullptr) c->setAlpha (lastHd ? 1.0f : 0.65f); c->repaint(); } }
+    void tick()
+    {
+        const bool hd = proc.apvts.getRawParameterValue ("engine")->load() > 0.5f; if (hd != lastHd) { applyEngine(); vis.say (hd ? "HD engine: everything unlocked" : "Classic engine: the original v2 sound"); }
+        vis.tick (1.0f / 30.0f); for (auto* k : knobs) k->tick(); grid.tick(); meter.repaint(); if ((++frame & 1) == 0) { lfo1v.repaint(); lfo2v.repaint(); curve.repaint(); }
+        if (proc.presetName != shown) { shown = proc.presetName; name.setTexts (shown, shown); } undo.setEnabled (! history.empty());
+    }
+    juce::String shown;
+};
 
 //==============================================================================
-void HyperCrushEditor::paint (juce::Graphics& g)
+HyperCrushEditor::HyperCrushEditor (HyperCrushProcessor& p) : AudioProcessorEditor (&p), proc (p), look (std::make_unique<Look>())
 {
-    // Background with radial gradient
-    {
-        juce::ColourGradient grad (juce::Colour (0xff100f1a), getWidth() * 0.5f, getHeight() * 0.5f,
-                                    kBg, 0.0f, 0.0f, true);
-        g.setGradientFill (grad);
-        g.fillAll();
-    }
-
-    // ---- Title bar ----
-    g.setColour (kPanel);
-    g.fillRect (0, 0, getWidth(), kTitleH);
-    g.setColour (kHotPink.withAlpha (0.6f));
-    g.fillRect (0, kTitleH - 1, getWidth(), 1);
-
-    // Title text with chromatic aberration
-    auto titleArea = juce::Rectangle<int> (kPad, 0, 300, kTitleH);
-    g.setFont (crtFont (20.0f, true));
-    g.setColour (kCyan.withAlpha (0.25f));
-    g.drawText ("HYPERCRUSH", titleArea.translated (2, 1), juce::Justification::centredLeft);
-    g.setColour (kHotPink);
-    g.drawText ("HYPERCRUSH", titleArea, juce::Justification::centredLeft);
-
-    // Y2K EDITION
-    g.setFont (crtFont (9.0f));
-    g.setColour (kCyan.withAlpha (0.6f));
-    g.drawText ("Y2K EDITION", juce::Rectangle<int> (getWidth() - 110, 0, 100, kTitleH),
-                juce::Justification::centredRight);
-
-    // ---- Macro glow for active macros ----
-    {
-        float pulse = 0.5f + 0.5f * std::sin (animTime * juce::MathConstants<float>::twoPi * 2.0f);
-
-        auto drawGlow = [&](juce::Slider& sl, juce::Colour accent)
-        {
-            float val = (float) sl.getValue();
-            if (val < 0.01f) return;
-            float alpha = val * pulse * 0.12f;
-            auto center = sl.getBounds().getCentre().toFloat();
-            float r = 48.0f;
-            g.setColour (accent.withAlpha (alpha));
-            g.fillEllipse (center.x - r, center.y - r, r * 2.0f, r * 2.0f);
-        };
-
-        drawGlow (glitchSlider, kCyan);
-        drawGlow (meltSlider,   kPurple);
-        drawGlow (rektSlider,   kHotPink);
-        drawGlow (vibeSlider,   kWhite);
-    }
-
-    // ---- Animated gradient line between macro row and scope ----
-    {
-        int lineY = kTitleH + kMacroH;
-        float t = std::fmod (animTime / 10.0f, 1.0f);
-        juce::Colour gradColours[] = { kHotPink, kCyan, kPurple, kHotPink };
-        float seg1 = t * 3.0f;
-        int s1 = juce::jmin ((int) seg1, 2);
-        juce::Colour c1 = gradColours[s1].interpolatedWith (gradColours[s1 + 1], seg1 - s1);
-
-        float t2 = std::fmod (t + 0.33f, 1.0f);
-        float seg2 = t2 * 3.0f;
-        int s2 = juce::jmin ((int) seg2, 2);
-        juce::Colour c2 = gradColours[s2].interpolatedWith (gradColours[s2 + 1], seg2 - s2);
-
-        juce::ColourGradient grad (c1.withAlpha (0.5f), 0.0f, (float) lineY,
-                                    c2.withAlpha (0.5f), (float) getWidth(), (float) lineY, false);
-        g.setGradientFill (grad);
-        g.fillRect (0, lineY, getWidth(), 2);
-    }
-
-    // ---- Section headers in control grid ----
-    const int scopeY     = kTitleH + kMacroH + 2;
-    const int controlTop = scopeY + kScopeH + 8;
-    const int colW       = getWidth() / kNumCols;
-
-    for (const auto& sec : kSections)
-    {
-        int x = sec.colStart * colW;
-        int w = sec.colSpan * colW;
-        g.setColour (sec.colour.withAlpha (0.06f));
-        g.fillRect (x, controlTop, w, 18);
-        g.setColour (sec.colour.withAlpha (0.8f));
-        g.setFont (crtFont (10.0f, true));
-        g.drawText (sec.label, juce::Rectangle<int> (x, controlTop, w, 18),
-                    juce::Justification::centred);
-    }
-
-    // Column separators
-    for (int col = 1; col < kNumCols; ++col)
-    {
-        int x = col * colW;
-        if (col == 1)
-        {
-            g.setColour (kDim.withAlpha (0.3f));
-            g.fillRect (x, controlTop + 20, 1, getHeight() - controlTop - 24);
-        }
-        else
-        {
-            g.setColour (kDim);
-            g.fillRect (x, controlTop + 20, 1, getHeight() - controlTop - 24);
-        }
-    }
-
-    // ---- Scrolling scanlines ----
-    g.setColour (juce::Colour (0x05000008));
-    for (float sy = scanlineOffset; sy < (float) getHeight(); sy += 4.0f)
-        g.fillRect (0.0f, sy, (float) getWidth(), 1.0f);
-
-    // ---- Glitch bars ----
-    for (const auto& bar : glitchBars)
-    {
-        g.setColour (bar.colour);
-        g.fillRect ((int) bar.offset, bar.y, getWidth(), bar.h);
-    }
+    content = std::make_unique<Content> (p); content->setLookAndFeel (look.get()); addAndMakeVisible (*content);
+    tips = std::make_unique<juce::TooltipWindow> (this, 650); tips->setLookAndFeel (look.get());
+    setResizable (true, true); setResizeLimits (kW * 6 / 10, kH * 6 / 10, kW * 2, kH * 2); getConstrainer()->setFixedAspectRatio ((double) kW / kH);
+    const double s = juce::jlimit (0.6, 2.0, (double) p.apvts.state.getProperty ("uiScale", 0.92)); setSize (juce::roundToInt (kW * s), juce::roundToInt (kH * s));
+    startTimerHz (30);
 }
-
-//==============================================================================
-void HyperCrushEditor::resized()
-{
-    const int colW = getWidth() / kNumCols;  // ~136
-
-    // ---- Title bar: preset dropdown ----
-    presetBox.setBounds (getWidth() - 290, 8, 160, 24);
-
-    // ---- Macro row (large knobs ~88px diameter) ----
-    {
-        const int macroY      = kTitleH + 2;
-        const int macroH      = kMacroH - 4;
-        const int macroCellW  = 160;
-        const int macroGap    = 12;
-        const int totalW      = macroCellW * 4 + macroGap * 3;
-        int mx                = (getWidth() - totalW) / 2;
-
-        // Desired: ~88px diameter. rotary height = macroH - kLblH - kTxtBoxH
-        // = 124 - 4 - 13 - 14 = 93. min(160, 93) - 4 = 89px. Close enough.
-        const int slH = macroH - kLblH;
-
-        struct MacroInfo { juce::Slider& sl; juce::Label& lb; };
-        MacroInfo macros[] = {
-            { glitchSlider, glitchLabel },
-            { meltSlider,   meltLabel   },
-            { rektSlider,   rektLabel   },
-            { vibeSlider,   vibeLabel   },
-        };
-
-        for (auto& m : macros)
-        {
-            m.lb.setBounds (mx, macroY, macroCellW, kLblH);
-            m.sl.setBounds (mx, macroY + kLblH, macroCellW, slH);
-            mx += macroCellW + macroGap;
-        }
-    }
-
-    // ---- Oscilloscope ----
-    const int scopeY = kTitleH + kMacroH + 2;
-    scopeComponent.setBounds (kPad, scopeY, getWidth() - kPad * 2, kScopeH);
-
-    // ---- Controls grid ----
-    const int controlTop = scopeY + kScopeH + 8;
-    const int headerH    = 20;
-    const int bodyTop    = controlTop + headerH;
-    const int bodyH      = getHeight() - bodyTop - 6;
-    const int halfH      = bodyH / 2;
-    const int thirdH     = bodyH / 3;
-
-    // Fixed-size control knob: 65px diameter
-    // rotary needs min(w,h) = 69, so slider height = 69 + kTxtBoxH = 83
-    const int ctrlSlH = kCtrlDiam + 4 + kTxtBoxH;  // 83
-    const int ctrlBlockH = kLblH + ctrlSlH;          // 96
-
-    auto placeKnob = [&](juce::Slider& sl, juce::Label& lb, int col, int yOff, int cellH)
-    {
-        int cellX = col * colW;
-        int cellY = bodyTop + yOff;
-        int centerY = cellY + (cellH - ctrlBlockH) / 2;
-        int w = colW - 16;
-        int x = cellX + 8;
-
-        lb.setBounds (x, centerY, w, kLblH);
-        sl.setBounds (x, centerY + kLblH, w, ctrlSlH);
-    };
-
-    // Col 0 — CRUNCH
-    placeKnob (bitDepthSlider,   bitDepthLabel,   0, 0, halfH);
-    // Col 1 — MANGLE
-    placeKnob (downsampleSlider, downsampleLabel, 1, 0, halfH);
-
-    // Col 2 — DRIVE: SMASH top, CLIP bottom
-    placeKnob (driveSlider, driveLabel, 2, 0, halfH);
-    {
-        int cellX = 2 * colW;
-        int cellY = bodyTop + halfH;
-        int centerY = cellY + (halfH - ctrlBlockH) / 2;
-        int w = colW - 16;
-        int x = cellX + 8;
-        clipPreLabel.setBounds  (x, centerY, w, kLblH);
-        clipPreButton.setBounds (x + 15, centerY + kLblH + 10, w - 30, 28);
-    }
-
-    // Col 3 — FILTER: SLICE, SCREAM, RESO in 3 rows
-    placeKnob (hpfCutoffSlider,  hpfCutoffLabel,  3, 0,          thirdH);
-    placeKnob (lpfCutoffSlider,  lpfCutoffLabel,  3, thirdH,     thirdH);
-    placeKnob (filterResoSlider, filterResoLabel,  3, thirdH * 2, thirdH);
-
-    // Col 4 — GATE: STUTTER, CHOP
-    placeKnob (stutterRateSlider,  stutterRateLabel,  4, 0,     halfH);
-    placeKnob (stutterDepthSlider, stutterDepthLabel, 4, halfH, halfH);
-
-    // Col 5 — MIX: BLEND centered vertically
-    placeKnob (dryWetSlider, dryWetLabel, 5, (bodyH - halfH) / 2, halfH);
-}
+HyperCrushEditor::~HyperCrushEditor() { stopTimer(); tips->setLookAndFeel (nullptr); content->setLookAndFeel (nullptr); tips.reset(); content.reset(); }
+void HyperCrushEditor::refresh() { content->tick(); }
+void HyperCrushEditor::resized() { const float s = (float) getWidth() / (float) kW; content->setTransform (juce::AffineTransform::scale (s)); proc.apvts.state.setProperty ("uiScale", s, nullptr); }

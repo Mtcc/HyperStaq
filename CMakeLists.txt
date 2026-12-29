@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(HyperCrush VERSION 1.0.0)
+project(HyperCrush VERSION 3.0.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -31,10 +31,18 @@ juce_add_plugin(HyperCrush
 
 juce_generate_juce_header(HyperCrush)
 
+juce_add_binary_data(HyperCrushAssets SOURCES
+    Resources/Unbounded-ExtraBold.ttf
+    Resources/ChakraPetch-SemiBold.ttf
+    Resources/ChakraPetch-Medium.ttf
+)
+
 target_sources(HyperCrush
     PRIVATE
         Source/PluginProcessor.cpp
         Source/PluginEditor.cpp
+        Source/Params.cpp
+        Source/Presets.cpp
 )
 
 target_compile_definitions(HyperCrush
@@ -46,6 +54,7 @@ target_compile_definitions(HyperCrush
 
 target_link_libraries(HyperCrush
     PRIVATE
+        HyperCrushAssets
         juce::juce_audio_utils
         juce::juce_dsp
     PUBLIC
@@ -53,3 +62,15 @@ target_link_libraries(HyperCrush
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags
 )
+
+# Offline sound + UI checks: cmake -DHYPERCRUSH_TESTS=ON, build HyperCrushTests, then run ctest
+option(HYPERCRUSH_TESTS "Build the offline test runner" OFF)
+if(HYPERCRUSH_TESTS)
+    enable_testing()
+    juce_add_console_app(HyperCrushTests PRODUCT_NAME "HyperCrushTests")
+    juce_generate_juce_header(HyperCrushTests)
+    target_sources(HyperCrushTests PRIVATE Tests/Main.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/Params.cpp Source/Presets.cpp)
+    target_compile_definitions(HyperCrushTests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="HyperCrush")
+    target_link_libraries(HyperCrushTests PRIVATE HyperCrushAssets juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+    add_test(NAME sound COMMAND HyperCrushTests)
+endif()

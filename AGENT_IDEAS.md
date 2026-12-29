@@ -22,34 +22,19 @@ What the agent should focus on. Rewrite this freely.
 
 ## Ideas
 
-### 1. Correct the stutter speeds
-
-Status: pitched
-
-- **Why:** The rate table is 4x too fast for its labels. 1/32 is set to 0.03125 beats, but a 1/32 note is 0.125 beats.
-- **What:** Correct the table so each label matches its real note length.
-- **Size:** Small
-- **Risk:** Changes how existing sessions and presets sound.
-
-### 2. Add automatic sound tests
-
-Status: pitched
-
-- **Why:** Nothing catches a change that breaks the audio.
-- **What:** Test the gate, macros, filters, crusher and saved settings, and run the tests on GitHub for every push.
-- **Size:** Medium
-- **Risk:** Low. No change to the sound.
-
-### 3. Fix the lowest bit depth and remove clicks
-
-Status: pitched
-
-- **Why:** At exactly 1 bit the crusher switches off instead of crushing hardest. Hard gate edges and knob moves can also click.
-- **What:** Fix the 1-bit case and add short smoothing to the gate and main knobs.
-- **Size:** Medium
-- **Risk:** Slightly softens the gate edges.
-
+None pitched right now. The next run can add new ones.
 
 ## Done
 
-Nothing yet.
+### HyperCrush v3 (2026-12-28, requested by Matt in chat, commit "HyperCrush v3")
+
+- New HD engine: VOX, GLITCH, NEON, HYPER, ECHO, HALO, GLOSS, new drive modes, limiter.
+- Modulation: 2 LFOs, envelope, drift, 6 slots, EVOLVE, MUTATE, patches from typed words.
+- New interface, 20 new presets, user preset saving, undo, A/B.
+- The v2 sound is kept as the CLASSIC engine. Older sessions and the v2 presets use it automatically.
+
+This also covered the three ideas that were pitched here:
+
+1. **Correct the stutter speeds:** labels match real note lengths in HD. CLASSIC keeps the old speeds so old sessions do not change.
+2. **Add automatic sound tests:** see `Tests/Main.cpp`, run on GitHub for every push to main.
+3. **Fix the lowest bit depth and remove clicks:** fixed in HD. CLASSIC is unchanged.
