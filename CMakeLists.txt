@@ -74,3 +74,6 @@ if(HYPERCRUSH_TESTS)
     target_link_libraries(HyperCrushTests PRIVATE HyperCrushAssets juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
     add_test(NAME sound COMMAND HyperCrushTests)
 endif()
+
+# HyperBloom, the synth
+add_subdirectory(Synth)

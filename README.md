@@ -22,6 +22,8 @@ Hyperpop multi-effect for VST3 and AU (JUCE 8, C++17).
 
 **CLASSIC** is the v2 engine, unchanged. Sessions saved before v3 open on it automatically.
 
+**[HyperBloom](Synth/README.md)** is the matching synth, in `Synth/`.
+
 ## Build
 
 `./build.sh` on Apple Silicon. Tests: add `-DHYPERCRUSH_TESTS=ON`, build `HyperCrushTests`, run `ctest`.
