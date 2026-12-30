@@ -50,7 +50,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     toggle ("arpOn", "Arp On", false); choice ("arpMode", "Arp Mode", kArpModes, 0); choice ("arpRate", "Arp Rate", kArpRates, 3); num ("arpOct", "Arp Octaves", 1, 4, 1, 1, " oct", 0);
     pct ("arpGate", "Arp Gate", 0.6f, 0.05f, 1.0f); pct ("arpSwing", "Arp Swing", 0); toggle ("arpHold", "Arp Hold", false);
     for (int i = 0; i < kNumSteps; ++i) choice (arpStepId (i), "Arp Step " + juce::String (i + 1), kStepTypes, 0);
-    toggle ("glitchOn", "Glitch On", false); pct ("glitchAmt", "Glitch Amount", 1); pct ("glitchChance", "Glitch Chance", 1); choice ("glitchRate", "Glitch Rate", kStepRates, 1);
+    toggle ("glitchOn", "Glitch On", false); pct ("glitchAmt", "Glitch Amount", 1); pct ("glitchChance", "Glitch Chance", 1); choice ("glitchRate", "Glitch Rate", kStepRates, 1); pct ("eventAmt", "Event Level", 0.6f);
+    choice ("chipArp", "Chip Chord", kChipArps, 0);
     for (int i = 0; i < kNumSteps; ++i) choice (stepId (i), "Glitch Step " + juce::String (i + 1), kActions, 0);
 
     num ("drive", "Smash", 0, 40, 0.1f, 0, " dB", 1); choice ("driveMode", "Smash Mode", kDriveModes, 1);
@@ -82,7 +83,7 @@ PatchReader::PatchReader (juce::AudioProcessorValueTreeState& s)
    #define P(x) add (#x, ref.x);
     P (sub) P (noise) P (fType) P (cutoff) P (reso) P (fDrive) P (fEnv) P (fKey) P (aA) P (aD) P (aS) P (aR) P (mA) P (mD) P (mS) P (mR) P (velAmt)
     P (mode) P (glide) P (pitch) P (pEnv) P (pDecay) P (vib) P (vibRate) P (bend) P (pan) P (chord) P (key) P (scale)
-    P (arpOn) P (arpMode) P (arpRate) P (arpOct) P (arpGate) P (arpSwing) P (arpHold) P (glitchOn) P (glitchAmt) P (glitchChance) P (glitchRate)
+    P (arpOn) P (arpMode) P (arpRate) P (arpOct) P (arpGate) P (arpSwing) P (arpHold) P (glitchOn) P (glitchAmt) P (glitchChance) P (glitchRate) P (eventAmt) P (chipArp)
     P (drive) P (driveMode) P (bits) P (down) P (hyper) P (hyperDetune) P (echoMix) P (echoFb) P (echoTime) P (haloMix) P (haloSize) P (haloShimmer) P (gloss) P (width) P (limiter) P (outGain)
     P (bloom) P (talk) P (wreck) P (melt)
    #undef P

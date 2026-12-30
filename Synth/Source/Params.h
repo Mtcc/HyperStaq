@@ -18,12 +18,19 @@ inline constexpr DestInfo kDests[kNumDests] = {
 enum Source { sOff, sLfo1, sLfo2, sModEnv, sVel, sWheel, sKey, sRandom, sDrift, sTouch, kNumSources };
 enum OscType { oSuper, oPulse, oFm, oVox, oPluck, oChip, oSine, kNumOscTypes };
 enum Step { tPlay, tRest, tAccent, tOctUp, tRatchet, tTie, kNumStepTypes };
+constexpr int kFirstEvent = 9;            // glitch steps from here on add a sound of their own
 constexpr int kNumSlots = 6, kNumSteps = 16;
 
 inline const juce::StringArray kSources    { "Off", "LFO 1", "LFO 2", "Mod Env", "Velocity", "Mod Wheel", "Key", "Random", "Drift", "Pressure" };
+#if BOTANICA
+inline const juce::StringArray kOscTypes   { "BOW", "REED", "CHIME", "WHISPER", "ROOT STRING", "SEEDS", "HOLLOW" };
+inline const juce::StringArray kShapeNames { "Pressure", "Bite", "Bright", "Vowel", "Bright", "Spread", "Breath" };
+inline const juce::StringArray kToneNames  { "Body", "Breath", "Material", "Throat", "Sustain", "Rain", "Overblow" };
+#else
 inline const juce::StringArray kOscTypes   { "SUPERSAW", "PULSE", "FM", "VOX", "PLUCK", "CHIP", "SINE" };
 inline const juce::StringArray kShapeNames { "Sparkle", "Width", "Depth", "Vowel", "Bright", "Wave", "Fold" };
 inline const juce::StringArray kToneNames  { "Square", "PWM", "Ratio", "Throat", "Sustain", "Crunch", "Skew" };
+#endif
 inline const juce::StringArray kFilters    { "LOW 24", "LOW 12", "BAND", "HIGH" };
 inline const juce::StringArray kVoiceModes { "POLY", "MONO", "LEGATO" };
 inline const juce::StringArray kChords     { "OFF", "OCTAVE", "FIFTH", "TRIAD", "SEVENTH", "NINTH", "WIDE" };
@@ -40,7 +47,14 @@ inline const juce::StringArray kEchoTimes  { "1/32","1/16T","1/16","1/8T","1/16D
 inline constexpr float kEchoBeats[] = { 0.125f, 1.0f / 6, 0.25f, 1.0f / 3, 0.375f, 0.5f, 2.0f / 3, 0.75f, 1.0f, 1.5f, 2.0f };
 inline const juce::StringArray kStepRates  { "1/8", "1/16", "1/32" };
 inline constexpr float kStepBeats[] = { 0.5f, 0.25f, 0.125f };
-inline const juce::StringArray kActions    { "-", "Chop", "Roll", "Reverse", "Tape Stop", "Oct Up", "Oct Down", "Crush", "Mute" };
+inline const juce::StringArray kActions    { "-", "Chop", "Roll", "Reverse", "Tape Stop", "Oct Up", "Oct Down", "Crush", "Mute",
+   #if BOTANICA
+    "Drip", "Chirp", "Crackle", "Gust", "Cricket", "Knock" };
+   #else
+    "Coin", "Jump", "Power Up", "Laser", "Boom", "Warp" };
+   #endif
+inline const juce::StringArray kChipArps { "OFF", "OCTAVE", "FIFTH", "MAJOR", "MINOR", "SEVENTH", "SUS" };
+inline constexpr int kChipSteps[7][4] = { { 0, 0, 0, 0 }, { 0, 12, 0, 12 }, { 0, 7, 12, 7 }, { 0, 4, 7, 12 }, { 0, 3, 7, 12 }, { 0, 4, 7, 10 }, { 0, 5, 7, 12 } };
 inline const juce::StringArray kStepTypes  { "Play", "Rest", "Accent", "Oct Up", "Ratchet", "Tie" };
 
 // One block's worth of plain parameter values
@@ -51,7 +65,7 @@ struct Patch
     float aA, aD, aS, aR, mA, mD, mS, mR, velAmt;
     float mode, glide, pitch, pEnv, pDecay, vib, vibRate, bend, pan, chord, key, scale;
     float arpOn, arpMode, arpRate, arpOct, arpGate, arpSwing, arpHold, arpStep[kNumSteps];
-    float glitchOn, glitchAmt, glitchChance, glitchRate, step[kNumSteps];
+    float glitchOn, glitchAmt, glitchChance, glitchRate, eventAmt, chipArp, step[kNumSteps];
     float drive, driveMode, bits, down, hyper, hyperDetune, echoMix, echoFb, echoTime, haloMix, haloSize, haloShimmer, gloss, width, limiter, outGain;
     float bloom, talk, wreck, melt;
     float lfoRate[2], lfoShape[2], src[kNumSlots], dst[kNumSlots], amt[kNumSlots];

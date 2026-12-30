@@ -1,8 +1,19 @@
 #pragma once
 #include "Engine.h"
 #include "Presets.h"
+#include "../../Skins/Scope.h"
 
-class HyperBloomProcessor : public juce::AudioProcessor
+#if BOTANICA
+ #define SYNTH_NAME "Understory"
+ #define SYNTH_FOLDER "Anthesis/Understory/Presets"
+ #define SYNTH_EXT ".underpreset"
+#else
+ #define SYNTH_NAME "HyperBloom"
+ #define SYNTH_FOLDER "HyperStaq/HyperBloom/Presets"
+ #define SYNTH_EXT ".hbpreset"
+#endif
+
+class HyperBloomProcessor : public juce::AudioProcessor, public Scope
 {
 public:
     HyperBloomProcessor();
@@ -13,7 +24,7 @@ public:
     using juce::AudioProcessor::processBlock;
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
-    const juce::String getName() const override { return "HyperBloom"; }
+    const juce::String getName() const override { return SYNTH_NAME; }
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     double getTailLengthSeconds() const override { return 12.0; }
@@ -31,8 +42,6 @@ public:
     hb::Engine engine;
     juce::String presetName { "INIT" };
 
-    static constexpr int kVisSize = 4096;      // audio -> UI, lock free
-    std::atomic<float> vis[kVisSize] = {}, peak[2] = {}; std::atomic<int> visPos { 0 }; std::atomic<double> uiBeats { 0 };
 private:
     hb::PatchReader reader; juce::AudioBuffer<float> scratch; double rate = 44100, freeBeats = 0; std::atomic<bool> ready { false };
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HyperBloomProcessor)

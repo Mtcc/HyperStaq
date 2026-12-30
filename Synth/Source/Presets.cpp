@@ -1,7 +1,11 @@
 #include "Presets.h"
+#if BOTANICA
+ #include "ForestBank.h"
+#endif
 
 namespace hb
 {
+#if ! BOTANICA
 static constexpr juce::uint32 P = 0xffff2d95, C = 0xff00f0ff, V = 0xffa56bff, L = 0xffc6ff3d, O = 0xffff9a6b;
 
 const std::vector<Preset>& factoryPresets()
@@ -55,11 +59,23 @@ const std::vector<Preset>& factoryPresets()
         { "BROKEN IPOD", "GLITCH", C, "outGain=1.7 aType=5 aUni=3 aShape=.6 bLevel=.5 bUni=5 glitchOn=1 step3=1 step4=1 step7=3 step8=3 step10=5 step12=2 step14=7 step15=4 step16=4 bits=8 down=2.5 echoMix=.15 haloMix=.2 gloss=.4" },
         { "SYSTEM CRASH", "GLITCH", P, "outGain=-1.1 aType=2 aUni=3 aShape=.7 aTone=.6 bLevel=.6 bUni=7 glitchOn=1 glitchRate=2 glitchChance=.7 step1=2 step2=2 step5=1 step6=5 step8=3 step9=3 step11=6 step13=2 step14=7 step16=1 mod1Src=2 mod1Dst=0 mod1Amt=.25 lfo2Rate=9 lfo2Shape=5 wreck=.45 haloMix=.15" },
         { "TAPE ANGEL", "GLITCH", V, "outGain=-1.3 aType=3 aUni=5 aShape=.5 aDetune=.4 bLevel=.4 bUni=5 aA=30 aR=600 glitchOn=1 step7=3 step8=3 step13=4 step14=4 step15=4 step16=4 melt=.3 haloMix=.35 haloShimmer=.6" },
+        // 9 coin 10 jump 11 power up 12 laser 13 boom 14 warp
+        { "INSERT COIN", "GAME", L, "outGain=3.5 aType=5 aUni=1 aShape=.25 bType=5 bLevel=.35 bShape=.7 bOct=-1 aD=300 aS=.4 aR=90 glitchOn=1 step1=9 step7=9 step11=1 step12=2 step15=9 eventAmt=.75 echoMix=.18 echoTime=5 haloMix=.1 gloss=.35 width=1.2" },
+        { "PLATFORM HERO", "GAME", P, "outGain=3.6 mode=1 aType=5 aUni=1 aShape=.3 bType=5 bLevel=.3 bShape=.05 bOct=1 vib=.35 glide=25 glitchOn=1 step4=10 step8=10 step12=10 step16=11 eventAmt=.6 echoMix=.2 echoTime=7 bits=10 gloss=.4" },
+        { "CHIP CHORDS", "GAME", C, "outGain=5.1 aType=5 aUni=1 aShape=.3 aTone=.1 chipArp=3 bType=5 bLevel=.35 bShape=.7 bOct=-1 aD=700 aS=.5 aR=120 haloMix=.12 echoMix=.15 gloss=.35 width=1.25" },
+        { "BOSS FIGHT", "GAME", P, "outGain=-0.0 mode=1 aType=5 aUni=3 aDetune=.3 aShape=.05 aOct=-1 bLevel=.6 bUni=5 bOct=-1 bDetune=.35 sub=.35 cutoff=5200 fEnv=.3 drive=16 driveMode=0 glitchOn=1 step1=13 step5=1 step6=2 step9=13 step13=12 step14=12 step15=6 step16=4 eventAmt=.8 gloss=.55 bits=9" },
+        { "STAR SHOOTER", "GAME", V, "outGain=3.9 aDetune=.4 aShape=.4 aUni=5 bType=5 bLevel=.4 bOct=1 aR=240 glitchOn=1 glitchRate=2 step3=12 step4=12 step7=12 step10=13 step11=12 step14=12 step15=1 step16=2 eventAmt=.65 echoMix=.25 haloMix=.22 hyper=.3 gloss=.5" },
+        { "MENU MUSIC", "GAME", C, "outGain=5.4 aType=5 aUni=2 aDetune=.15 aShape=.7 bType=2 bLevel=.4 bShape=.25 bTone=.45 bOct=1 aA=4 aD=900 aS=.2 aR=500 chord=4 arpOn=1 arpMode=2 arpOct=2 arpRate=3 arpGate=.6 arpStep4=1 arpStep8=2 arpStep12=1 glitchOn=1 step16=9 eventAmt=.45 haloMix=.32 haloShimmer=.5 echoMix=.25" },
+        { "GAME OVER", "GAME", O, "outGain=-1.8 aType=5 aUni=2 aShape=.6 bType=3 bLevel=.5 bShape=.3 bUni=3 aA=20 aR=700 glitchOn=1 step1=14 step5=14 step9=8 step10=6 step11=6 step13=4 step14=4 step15=4 step16=4 eventAmt=.6 melt=.35 bits=8 haloMix=.3 echoMix=.2" },
+        { "WARP ZONE", "GAME", V, "outGain=2.8 aType=2 aUni=3 aShape=.5 aTone=.4 bType=5 bLevel=.5 bShape=.5 chipArp=6 aD=900 aS=.4 aR=400 glitchOn=1 step1=14 step4=3 step6=5 step9=14 step10=14 step13=11 step15=3 step16=3 eventAmt=.6 mod1Src=2 mod1Dst=12 mod1Amt=.7 lfo2Rate=7 lfo2Shape=5 echoMix=.3 echoFb=.55 haloMix=.3 hyper=.35" },
+
         { "RISER 9000", "FX", O, "outGain=6.1 aDetune=.9 aShape=.6 bType=0 bLevel=.6 bUni=7 bOct=1 bDetune=.8 noise=.45 aA=3500 aS=1 aR=900 pEnv=-24 pDecay=2000 cutoff=500 fEnv=.8 mA=4000 mS=1 fType=1 reso=.35 hyper=.6 haloMix=.4 haloSize=.8 gloss=.5" },
         { "LASER KISS", "FX", P, "outGain=8.3 mode=1 aType=6 aUni=1 aShape=.4 aD=500 aS=0 aR=300 pEnv=48 pDecay=160 echoMix=.4 echoFb=.65 echoTime=2 haloMix=.3 drive=12 driveMode=2" },
     };
     return list;
 }
+
+#endif
 
 void applyPatch (juce::AudioProcessorValueTreeState& s, const juce::String& values, bool fromInit)
 {
@@ -76,6 +92,7 @@ void applyPatch (juce::AudioProcessorValueTreeState& s, const juce::String& valu
 //==============================================================================
 // Offline word list. The first group picks the instrument, the second shapes it.
 struct Word { const char* words; const char* values; const char* off; };      // off: what "no <word>" sets
+#if ! BOTANICA
 static const Word kWords[] = {
     { "lead saw supersaw trance synth", "aDetune=.4 aShape=.25 bType=1 bLevel=.3 bOct=1", "aType=1" },
     { "pluck plucky stab short", "aD=260 aS=0 aR=220 cutoff=2200 fEnv=.45 mD=170", "aS=.9" },
@@ -86,7 +103,9 @@ static const Word kWords[] = {
     { "bell bells chime chimes fm", "aType=2 aUni=2 aShape=.4 aTone=.45 aD=1600 aS=0 aR=1200 mod1Src=3 mod1Dst=1 mod1Amt=.3", "aType=0" },
     { "piano keys rhodes electric", "aType=2 aUni=2 aLevel=.9 aShape=.22 aTone=.1 aD=1500 aS=.15 aR=300", "aType=0" },
     { "choir vocal vocals voice voices singer singing vox human", "aType=3 aUni=5 aShape=.5 aTone=.35 vib=.3 aA=30 aR=400", "aType=0 talk=0" },
-    { "chiptune chip gameboy 8bit 8-bit pixel retro arcade", "aType=5 aUni=1 aShape=.3 bType=5 bLevel=.35 bShape=.7 bOct=1", "bits=16 down=1" },
+    { "chiptune chip gameboy 8bit 8-bit pixel retro", "aType=5 aUni=1 aShape=.3 bType=5 bLevel=.35 bShape=.7 bOct=1", "bits=16 down=1" },
+    { "game games videogame arcade coin coins level quest console", "aType=5 aUni=1 aShape=.3 glitchOn=1 step3=9 step7=10 step11=9 step14=12 step16=11 eventAmt=.65 bits=10", "glitchOn=0" },
+    { "chipchord fakechord", "aType=5 aUni=1 chipArp=3", "chipArp=0" },
     { "arp arpeggio arpeggiated sequence sequenced", "arpOn=1 arpOct=2 arpMode=2 arpRate=3", "arpOn=0" },
     { "chord chords", "chord=4", "chord=0" },
     { "riser rise sweep uplifter", "aA=3000 aS=1 pEnv=-24 pDecay=2000 noise=.4 fEnv=.7 mA=3500 mS=1 cutoff=600", "pEnv=0" },
@@ -116,6 +135,10 @@ static const Word kWords[] = {
     { "fast", "arpRate=5", "arpRate=1" }, { "slow", "aA=900 arpRate=1", "aA=2" }, { "long", "aR=2500", "aR=120" },
     { "clean dry simple plain", "haloMix=0 echoMix=0 drive=0", "drive=8" },
 };
+
+#else
+ #include "ForestWords.h"
+#endif
 
 PromptResult promptToPatch (const juce::String& text)
 {
@@ -160,7 +183,7 @@ juce::String mutatePatch (juce::AudioProcessorValueTreeState& s, float weird, ju
         out << modId (slot, "Src") << "=" << src[rng.nextInt (5)] << " " << modId (slot, "Dst") << "=" << dests[rng.nextInt (8)] << " " << modId (slot, "Amt") << "=" << juce::String ((rng.nextFloat() - 0.5f) * weird, 3) << " ";
     }
     if (s.getRawParameterValue ("arpOn")->load() > 0.5f) for (int i = 0; i < kNumSteps; ++i) if (rng.nextFloat() < 0.35f * weird) out << arpStepId (i) << "=" << (i == 0 ? 0 : rng.nextInt (kNumStepTypes)) << " ";
-    if (s.getRawParameterValue ("glitchOn")->load() > 0.5f) for (int i = 0; i < kNumSteps; ++i) if (rng.nextFloat() < 0.35f * weird) out << stepId (i) << "=" << (i % 4 == 0 ? 0 : rng.nextInt (8)) << " ";
+    if (s.getRawParameterValue ("glitchOn")->load() > 0.5f) for (int i = 0; i < kNumSteps; ++i) if (rng.nextFloat() < 0.35f * weird) out << stepId (i) << "=" << (i % 4 == 0 ? 0 : rng.nextFloat() < 0.3f ? kFirstEvent + rng.nextInt (6) : rng.nextInt (8)) << " ";
     return out;
 }
 } // namespace hb

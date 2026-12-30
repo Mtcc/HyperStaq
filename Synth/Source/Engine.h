@@ -1,5 +1,5 @@
 #pragma once
-#include "Voice.h"
+#include "GameFx.h"
 
 namespace hb
 {
@@ -23,7 +23,7 @@ struct Engine
     static constexpr int kVoices = 16, kTick = 32;
     double fs = 48000, vfs = 96000; int over = 2, osLat = 0;
     Voice voices[kVoices]; uint32_t clock = 0; float lastPitch = 60;
-    Decimator dec; std::unique_ptr<juce::dsp::Oversampling<float>> os; hc::Crusher crusher; hc::GlitchSeq seq; hc::Hyper hyper; hc::Echo echo; hc::Halo halo; hc::Gloss gloss; hc::Limiter lim; hc::DcBlock dc[2], dcOut[2]; hc::Ring wow[2], osDelay[2];
+    Decimator dec; std::unique_ptr<juce::dsp::Oversampling<float>> os; hc::Crusher crusher; hc::GlitchSeq seq; EventFx events; hc::Hyper hyper; hc::Echo echo; hc::Halo halo; hc::Gloss gloss; hc::Limiter lim; hc::DcBlock dc[2], dcOut[2]; hc::Ring wow[2], osDelay[2];
     hc::Smooth sDrive, sDriveOn, sBits, sDown, sWidth, sOut, sWow, sTalk; Formants talk[2]; float talkPos = 0.5f, wowPh = 0, vibPh = 0;
     float rmsIn = 0, rmsOut = 0, agc = 1, rmsK = 0;
 
@@ -32,14 +32,14 @@ struct Engine
     // arp state
     int64_t arpStep = std::numeric_limits<int64_t>::min(); int arpCount = 0, arpNotes[12] = {}, arpNum = 0, ratchet = 0; double arpOff = 0, ratAt = 0, ratLen = 0; float arpVel = 1; bool arpSounding = false, arpFresh = false;
 
-    std::atomic<float> uiMod[kNumDests] = {}, uiGr { 0 }; std::atomic<int> uiArp { -1 }, uiVoices { 0 }; std::atomic<uint32_t> uiKeys[4] = {};
+    std::atomic<float> uiMod[kNumDests] = {}, uiGr { 0 }; std::atomic<int> uiArp { -1 }, uiVoices { 0 }, uiFx { 0 }, uiHits { 0 }; std::atomic<uint32_t> uiKeys[4] = {};
 
     void prepare (double rate)
     {
         fs = rate; over = fs < 80000 ? 2 : 1; vfs = fs * over;
         for (int i = 0; i < kVoices; ++i) voices[i].prepare (vfs, i);
         os = std::make_unique<juce::dsp::Oversampling<float>> (2, 2, juce::dsp::Oversampling<float>::filterHalfBandFIREquiripple, true, true); os->initProcessing (kTick); osLat = (int) std::lround (os->getLatencyInSamples());
-        crusher.prepare (fs); seq.prepare (fs); hyper.prepare (fs); echo.prepare (fs); halo.prepare (fs); gloss.prepare (fs); lim.prepare (fs); dec.reset();
+        crusher.prepare (fs); seq.prepare (fs); events.prepare (fs); hyper.prepare (fs); echo.prepare (fs); halo.prepare (fs); gloss.prepare (fs); lim.prepare (fs); dec.reset();
         for (int c = 0; c < 2; ++c) { dc[c].prepare (fs); dcOut[c].prepare (fs); wow[c].prepare ((int) (fs * 0.03)); osDelay[c].prepare (osLat + kTick + 8); talk[c].reset(); }
         for (auto* s : { &sDrive, &sDriveOn, &sBits, &sDown, &sWidth, &sOut, &sWow, &sTalk }) s->prepare (fs, 12);
         sDrive.snap (0); sDriveOn.snap (0); sBits.snap (16); sDown.snap (1); sWidth.snap (1); sOut.snap (1); sWow.snap (0); sTalk.snap (0);
@@ -73,7 +73,7 @@ struct Engine
             for (auto& v : voices) if (v.active() && v.note == n) v.release();       // same key twice: let the old one ring out
             allocate().start (n, vel, p.glide > 0.5f ? lastPitch : (float) n, ++clock);
         }
-        lastPitch = (float) n;
+        lastPitch = (float) n; uiHits.fetch_add (1, std::memory_order_relaxed);
     }
     void voiceOff (int n) { for (auto& v : voices) if (v.held && v.note == n) { if (pedal) { v.held = false; v.sustained = true; } else v.release(); } }
 
@@ -246,18 +246,18 @@ struct Engine
         const bool colour = sDriveOn.v > 0 || sBits.v < 15.99f; for (int i = 0; i < n; ++i) { rmsIn += (pre[0][i] * pre[0][i] + pre[1][i] * pre[1][i] - rmsIn) * rmsK; rmsOut += (L[i] * L[i] + R[i] * R[i] - rmsOut) * rmsK; }
         const float want = colour ? (rmsIn > 1.0e-7f && rmsOut > 1.0e-7f ? juce::jlimit (0.02f, 1.6f, std::sqrt (rmsIn / rmsOut) * 1.15f) : hc::dbToGain (-0.6f * sDrive.v)) : 1.0f, ag0 = agc; agc += (want - agc) * (1.0f - std::exp (-(float) n / (float) (fs * 0.03)));
 
-        float gr = 0;
+        float gr = 0; int fxNow = 0; const int* st = stepsAsInt (p); const double sb = kStepBeats[juce::jlimit (0, 2, (int) p.glitchRate)]; const float evNote = lead != nullptr ? (float) lead->note + p.pitch : 69.0f;
         for (int i = 0; i < n; ++i)
         {
             const float ag = lerp (ag0, agc, (float) (i + 1) / (float) n); float l = L[i] * ag, r = R[i] * ag;
-            seq.process (l, r, beats + i / beatSamples, kStepBeats[juce::jlimit (0, 2, (int) p.glitchRate)], beatSamples, stepsAsInt (p), p.glitchOn > 0.5f, v[dGlitch], p.glitchChance, autoGlitch);
+            seq.process (l, r, beats + i / beatSamples, sb, beatSamples, st, p.glitchOn > 0.5f, v[dGlitch], p.glitchChance, autoGlitch); fxNow = events.process (l, r, beats + i / beatSamples, sb, beatSamples, st, p.glitchOn > 0.5f, p.glitchChance, p.eventAmt * v[dGlitch] * 0.5f, evNote, lead != nullptr);
             const float w = sWow.next(); wow[0].push (l); wow[1].push (r);
             if (w > 0) { wowPh = wrap (wowPh + (float) (0.8 / fs)); const float m = 0.5f + 0.32f * std::sin (kTau * wowPh) + 0.18f * std::sin (kTau * (wowPh * 3 + 0.2f)), d = 1.0f + m * w * (float) (fs * 0.014), x = std::min (1.0f, w * 20); l = lerp (l, wow[0].tapFrac (d), x); r = lerp (r, wow[1].tapFrac (d), x); }
             hyper.process (l, r); echo.process (l, r); halo.process (l, r); gloss.process (l, r);
             const float wd = sWidth.next(), og = sOut.next(), mid2 = 0.5f * (l + r), sd = 0.5f * (l - r) * wd; l = dcOut[0].process ((mid2 + sd) * og); r = dcOut[1].process ((mid2 - sd) * og);
             lim.process (l, r, p.limiter > 0.5f); gr = std::max (gr, lim.reduction); L[i] = l; R[i] = r;
         }
-        uiGr.store (gr, std::memory_order_relaxed);
+        uiGr.store (gr, std::memory_order_relaxed); uiFx.store (fxNow > 0 ? fxNow : p.glitchOn > 0.5f && lead != nullptr && seq.action > 0 && seq.action < kFirstEvent ? seq.action : 0, std::memory_order_relaxed);
     }
     const int* stepsAsInt (const Patch& p) { for (int i = 0; i < kNumSteps; ++i) stepsI[i] = (int) p.step[i]; return stepsI; }
     int stepsI[kNumSteps] = {}; Voice idle;

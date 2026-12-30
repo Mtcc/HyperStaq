@@ -75,5 +75,9 @@ if(HYPERCRUSH_TESTS)
     add_test(NAME sound COMMAND HyperCrushTests)
 endif()
 
-# HyperBloom, the synth
+juce_add_binary_data(AnimeAssets HEADER_NAME BinaryData.h SOURCES Resources/MochiyPopOne-Regular.ttf Resources/Fredoka-SemiBold.ttf)
+juce_add_binary_data(PaperAssets HEADER_NAME BinaryData.h SOURCES Resources/AmaticSC-Bold.ttf Resources/PatrickHand-Regular.ttf)
+set_target_properties(HyperCrushAssets AnimeAssets PaperAssets PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# The synths (one engine, two personalities) and the drum machines
 add_subdirectory(Synth)

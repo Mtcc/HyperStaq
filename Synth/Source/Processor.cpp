@@ -2,7 +2,7 @@
 #include "Editor.h"
 
 HyperBloomProcessor::HyperBloomProcessor()
-    : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)), apvts (*this, nullptr, "HyperBloom", hb::createLayout()), reader (apvts) {}
+    : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)), apvts (*this, nullptr, SYNTH_NAME, hb::createLayout()), reader (apvts) {}
 
 bool HyperBloomProcessor::isBusesLayoutSupported (const BusesLayout& l) const
 {
@@ -26,10 +26,9 @@ void HyperBloomProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
         if (scratch.getNumSamples() < n) { midi.clear(); return; }       // a host breaking its own block-size promise
         float* r = scratch.getWritePointer (1); engine.process (L, r, n, midi, p, bpm, freeBeats); for (int i = 0; i < n; ++i) L[i] = 0.5f * (L[i] + r[i]);
     }
-    const float* R = buffer.getNumChannels() > 1 ? buffer.getReadPointer (1) : L; float pk[2] = {}; int w = visPos.load (std::memory_order_relaxed); bool bad = false;
-    for (int i = 0; i < n; ++i) { if (! std::isfinite (L[i]) || ! std::isfinite (R[i])) { bad = true; break; } pk[0] = std::max (pk[0], std::abs (L[i])); pk[1] = std::max (pk[1], std::abs (R[i])); vis[w].store (0.5f * (L[i] + R[i]), std::memory_order_relaxed); w = (w + 1) & (kVisSize - 1); }
-    if (bad) { buffer.clear(); engine.prepare (rate); }                   // last resort, should never happen
-    visPos.store (w, std::memory_order_release); for (int c = 0; c < 2; ++c) peak[c].store (std::max (peak[c].load (std::memory_order_relaxed) * 0.9f, pk[c]), std::memory_order_relaxed);
+    const float* R = buffer.getNumChannels() > 1 ? buffer.getReadPointer (1) : L;
+    if (! feed (L, R, n)) { buffer.clear(); engine.prepare (rate); }      // last resort, should never happen
+    uiHits.store (engine.uiHits.load (std::memory_order_relaxed), std::memory_order_relaxed); uiFx.store (engine.uiFx.load (std::memory_order_relaxed), std::memory_order_relaxed);
     freeBeats += n * bpm / 60.0 / rate; uiBeats.store (freeBeats, std::memory_order_relaxed); midi.clear();
 }
 void HyperBloomProcessor::getStateInformation (juce::MemoryBlock& m) { auto s = apvts.copyState(); s.setProperty ("presetName", presetName, nullptr); if (auto x = s.createXml()) copyXmlToBinary (*x, m); }

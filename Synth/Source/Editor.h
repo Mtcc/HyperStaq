@@ -2,7 +2,7 @@
 #include <JuceHeader.h>
 #include "Processor.h"
 
-class HyperBloomEditor : public juce::AudioProcessorEditor, private juce::Timer
+class HyperBloomEditor : public juce::AudioProcessorEditor, public juce::DragAndDropContainer, private juce::Timer
 {
 public:
     explicit HyperBloomEditor (HyperBloomProcessor&);

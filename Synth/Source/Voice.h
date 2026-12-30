@@ -79,6 +79,9 @@ struct Formants
 struct Oscillator
 {
     static constexpr int kUni = 7;
+   #if BOTANICA
+    float cph[kUni][4] = {}, camp[4] = {}, age = 0, lag[2] = {}, sv1[2] = {}, sv2[2] = {}, wob = 0; struct Seed { float ph = 0, dt = 0, amp = 0, k = 0, pan = 0; } seeds[8]; Noise dice;
+   #endif
     double fs = 96000; float ph[kUni] = {}, mph[kUni] = {}, fb[kUni] = {}, pwm = 0, lastLev = 0; Formants form[2]; hc::Ring string[2]; float damp[2] = {}; Noise rng; bool fresh = false;
 
     void prepare (double rate, int seed) { fs = rate; for (auto& s : string) s.prepare ((int) (fs / 14.0)); rng.s = 0x9d2c5680u + (uint32_t) seed * 7919u; }
@@ -86,6 +89,9 @@ struct Oscillator
     {
         for (int i = 0; i < kUni; ++i) { ph[i] = 0.5f + 0.5f * rng.next(); mph[i] = 0; fb[i] = 0; }
         pwm = 0.5f + 0.5f * rng.next(); for (auto& f : form) f.reset(); lastLev = -1; fresh = true;
+       #if BOTANICA
+        age = 0; wob = rng.next(); for (auto& a : camp) a = 1; for (auto& u : cph) for (auto& q : u) q = 0; for (int c = 0; c < 2; ++c) lag[c] = sv1[c] = sv2[c] = 0; for (auto& q : seeds) q.amp = 0; dice = rng;
+       #endif
     }
 
     // Adds n samples (n <= 64) to l and r
@@ -97,6 +103,9 @@ struct Oscillator
         hz = std::min (hz, (float) fs * 0.2f);
         float bl[64] = {}, br[64] = {};
         if (type == oPluck) pluck (shape, tone, detune, hz, bl, br, n);
+       #if BOTANICA
+        else if (type != oVox) grown (type, p, shape, tone, detune, hz, bl, br, n);
+       #endif
         else
         {
             const int u = type == oSine && p.uni < 2 ? 1 : juce::jlimit (1, kUni, (int) p.uni);
@@ -111,13 +120,71 @@ struct Oscillator
                 float t[64]; wave (type, v, dt, shape, tone, t, n);
                 for (int i = 0; i < n; ++i) { bl[i] += t[i] * gl; br[i] += t[i] * gr; }
             }
-            if (type == oVox) for (int i = 0; i < n; ++i) { const float breath = rng.next() * 0.05f; bl[i] = 3.6f * form[0].process (bl[i] + breath, fc) + bl[i] * 0.03f; br[i] = 3.6f * form[1].process (br[i] + breath, fc) + br[i] * 0.03f; }
+            if (type == oVox) for (int i = 0; i < n; ++i) { const float breath = rng.next() * (BOTANICA ? 0.55f : 0.05f); bl[i] = 3.6f * form[0].process (bl[i] + breath, fc) + bl[i] * 0.03f; br[i] = 3.6f * form[1].process (br[i] + breath, fc) + br[i] * 0.03f; }
         }
         fresh = false;
         for (int i = 0; i < n; ++i) { const float g = lerp (lev0, level, (float) (i + 1) / (float) n); l[i] += bl[i] * g; r[i] += br[i] * g; }
     }
 
 private:
+   #if BOTANICA
+    // Acoustic-style sources: bowed string, reed, struck wood and glass, falling seeds, blown hollow log
+    void grown (int type, const Patch::Osc& p, float shape, float tone, float detune, float hz, float* l, float* r, int n)
+    {
+        static constexpr float spread[kUni] = { 0, -0.36f, 0.41f, -0.68f, 0.72f, -1, 1 }, pans[kUni] = { 0, -0.7f, 0.7f, 0.45f, -0.45f, -1, 1 }; const int u = type == 5 ? 1 : juce::jlimit (1, type == 2 ? 3 : kUni, (int) p.uni); const float cents = 2 + 40 * detune * detune + 8 * detune, norm = 1 / std::sqrt ((float) u), T = (float) n / (float) fs; age += T;
+        wob += (dice.next() - wob) * std::min (1.0f, T * 9.0f);                                                     // hands and lungs are never perfectly steady
+        if (type == 2)
+        {
+            // Struck bar. MATERIAL morphs wood, bell and glass partials; BRIGHT is how hard the beater is.
+            static constexpr float R[3][4] = { { 1, 3.93f, 9.55f, 13.3f }, { 1, 2.756f, 5.404f, 8.933f }, { 1, 2.32f, 4.25f, 6.63f } }, D[3][4] = { { 3.2f, 11, 26, 44 }, { 0.7f, 1.5f, 3.2f, 6 }, { 0.5f, 0.9f, 1.4f, 2.4f } }; const float x = clamp01 (tone) * 1.9999f; const int m = (int) x; const float f = x - (float) m;
+            for (int k = 0; k < 4; ++k)
+            {
+                const float ratio = lerp (R[m][k], R[std::min (2, m + 1)][k], f), a0 = camp[k], room = juce::jlimit (0.0f, 1.0f, (0.42f - hz * ratio / (float) fs) * 12); camp[k] *= std::exp (-T * lerp (D[m][k], D[std::min (2, m + 1)][k], f) * std::sqrt (std::max (hz, 60.0f) / 330.0f)); const float w = (k == 0 ? 1.0f : std::pow (shape, 0.7f + 0.5f * (float) k) * (k == 1 ? 0.75f : k == 2 ? 0.5f : 0.35f)) * room;
+                for (int v = 0; v < u; ++v) { const float dt = hz * ratio * std::exp2 (spread[v] * cents / 1200) / (float) fs, gl = norm * std::sqrt (0.5f * (1 - pans[v])) * 1.2f * w, gr = norm * std::sqrt (0.5f * (1 + pans[v])) * 1.2f * w; float q = cph[v][k]; for (int i = 0; i < n; ++i) { const float y = std::sin (kTau * q) * lerp (a0, camp[k], (float) i / (float) n); l[i] += y * gl; r[i] += y * gr; q += dt; q -= std::floor (q); } cph[v][k] = q; }
+            }
+            if (age < 0.03f) for (int i = 0; i < n; ++i) { const float c = dice.next() * 0.35f * shape * std::exp (-(age - T + (float) i / (float) fs) * 500.0f); l[i] += c; r[i] += c; }
+            return;
+        }
+        if (type == 5)
+        {
+            // Seeds falling on tuned wood. SPREAD opens the octaves, RAIN is how many fall.
+            static constexpr float notes[6] = { 1, 2, 1.5f, 4, 3, 6 }; const float per = 5.0f * std::pow (13.0f, tone) / (float) fs; const bool first = fresh;
+            for (int i = 0; i < n; ++i)
+            {
+                if ((first && i == 0) || dice.next() * 0.5f + 0.5f < per) { Seed* q = &seeds[0]; for (auto& z : seeds) if (z.amp < q->amp) q = &z; if (q->amp < 0.12f) { const float f = std::min (hz * notes[first && i == 0 ? 0 : std::min (5, (int) ((dice.next() * 0.5f + 0.5f) * (1 + shape * 4.99f)))], (float) fs * 0.3f); q->ph = 0; q->dt = f / (float) fs; q->amp = 0.45f + 0.5f * std::abs (dice.next()); q->k = std::exp (-(9.0f + 7.0f * f / 1000.0f) / (float) fs); q->pan = dice.next() * 0.8f; } }
+                for (auto& q : seeds) if (q.amp > 0.0004f) { const float y = (std::sin (kTau * q.ph) + 0.22f * std::sin (kTau * q.ph * 3.93f) * q.amp) * q.amp; q.amp *= q.k; q.ph += q.dt; if (q.ph >= 64) q.ph -= 64; l[i] += y * (1 - q.pan) * 0.8f; r[i] += y * (1 + q.pan) * 0.8f; } else q.amp = 0;
+            }
+            return;
+        }
+        const float steady = std::min (1.0f, age * 9), chiff = std::exp (-age * 22.0f);
+        for (int v = 0; v < u; ++v)
+        {
+            const float dt = hz * std::exp2 ((spread[v] * cents + wob * (type == 0 ? 5.0f : 3.0f)) / 1200) / (float) fs, gl = norm * std::sqrt (0.5f * (1 - pans[v])) * 1.414f, gr = norm * std::sqrt (0.5f * (1 + pans[v])) * 1.414f; float q = ph[v];
+            for (int i = 0; i < n; ++i)
+            {
+                float y;
+                if (type == 0) { const float w = 0.5f - 0.28f * shape; y = 0.5f * (saw (q, dt) - 0.75f * saw (wrap (q + w), dt)); }                                                    // bow: stick, then slip
+                else if (type == 1) { const float w = 0.5f - 0.20f * shape; y = 0.5f * ((q < w ? 1.0f : -1.0f) + blep (q, dt) - blep (wrap (q + 1 - w), dt) - (2 * w - 1)); }            // reed: mostly odd harmonics
+                else { const float a = std::sin (kTau * q); y = 0.8f * a + (0.10f + 0.5f * tone) * std::sin (kTau * 2 * q) * steady + 0.16f * tone * std::sin (kTau * 3 * q); }            // hollow log
+                l[i] += y * gl; r[i] += y * gr; q += dt; if (q >= 1) q -= 1;
+            }
+            ph[v] = q;
+        }
+        // Body: follows the instrument, not the note, so every key has its own colour
+        float* io[2] = { l, r };
+        if (type < 2)
+        {
+            const float cut = type == 0 ? 900 + 9000 * shape * shape + hz * 2 : hz * (2.5f + 7 * shape) + 500, k = 1 - std::exp (-kTau * std::min (cut, (float) fs * 0.4f) / (float) fs), res = type == 0 ? 280 * std::exp2 (tone * 1.6f) : hz, g = std::tan (kPi * res / (float) fs), d = 0.4f, a1 = 1 / (1 + g * (g + d)), air = type == 0 ? 0.03f + 0.05f * shape : 0.02f + 0.30f * tone * tone;
+            for (int c = 0; c < 2; ++c) for (int i = 0; i < n; ++i) { const float x = io[c][i] + dice.next() * air * (0.35f + std::abs (io[c][i])) ; lag[c] += (x - lag[c]) * k; const float v3 = lag[c] - sv2[c], v1 = a1 * (sv1[c] + g * v3), v2 = sv2[c] + g * v1; sv1[c] = 2 * v1 - sv1[c]; sv2[c] = 2 * v2 - sv2[c]; io[c][i] = lag[c] * 0.85f + v1 * d * (type == 0 ? 1.3f : 0.4f); }
+        }
+        else
+        {
+            const float g = std::tan (kPi * std::min (hz * 2.0f, (float) fs * 0.4f) / (float) fs), d = 0.16f, a1 = 1 / (1 + g * (g + d)), air = 0.05f + 1.5f * shape * shape + chiff * (0.5f + shape);
+            for (int c = 0; c < 2; ++c) for (int i = 0; i < n; ++i) { const float x = dice.next() * air, v3 = x - sv2[c], v1 = a1 * (sv1[c] + g * v3), v2 = sv2[c] + g * v1; sv1[c] = 2 * v1 - sv1[c]; sv2[c] = 2 * v2 - sv2[c]; io[c][i] = io[c][i] * (1 - 0.45f * shape) + v1 * d * 2.4f + x * 0.03f; }
+        }
+    }
+   #endif
+
     void wave (int type, int v, float dt, float shape, float tone, float* t, int n)
     {
         float p = ph[v];
@@ -215,7 +282,7 @@ struct Common      // shared by all voices for one tick
 struct Voice
 {
     int note = -1; bool held = false, sustained = false, pending = false; uint32_t age = 0;
-    Oscillator osc[2]; Env amp, mod; VoiceFilter filt; float vel = 1, rnd = 0, pitchNow = 60, pEnv = 0, subPh = 0, killGain = 1, panL = 1, panR = 1, vibIn = 0; Noise noise;
+    Oscillator osc[2]; Env amp, mod; VoiceFilter filt; float vel = 1, rnd = 0, pitchNow = 60, pEnv = 0, subPh = 0, killGain = 1, panL = 1, panR = 1, vibIn = 0, chipT = 0; Noise noise;
     int nextNote = 0; float nextVel = 1, nextFrom = 60; double fs = 96000; float live[kNumDests] = {}; bool modded[kNumDests] = {}; float srcs[kNumSources] = {};
 
     void prepare (double rate, int i) { fs = rate; osc[0].prepare (rate, i * 2 + 1); osc[1].prepare (rate, i * 2 + 2); noise.s = 77773u * (uint32_t) (i + 1); reset(); }
@@ -230,7 +297,7 @@ struct Voice
     }
     void begin (int n, float v, float from)
     {
-        note = n; vel = v; pitchNow = from; pending = false; killGain = 1; rnd = noise.next(); pEnv = 1; vibIn = 0; subPh = 0;
+        note = n; vel = v; pitchNow = from; pending = false; killGain = 1; rnd = noise.next(); pEnv = 1; vibIn = 0; subPh = 0; chipT = 0;
         osc[0].start(); osc[1].start(); filt.reset(); amp.v = 0; mod.v = 0; amp.on(); mod.on(); primedPan = false;
     }
     void legato (int n) { note = n; held = true; sustained = false; if (pending) nextNote = n; }
@@ -253,7 +320,8 @@ struct Voice
         modulate (c);
         if (p.glide > 0.5f) pitchNow += ((float) note - pitchNow) * (1.0f - std::exp (-dtick * 4000.0f / p.glide)); else pitchNow = (float) note;
         vibIn = std::min (1.0f, vibIn + dtick * 2.2f); const float vib = (p.vib * vibIn * vibIn + c.wheel * 0.35f) * 0.6f * std::sin (kTau * (c.vibPh + rnd * 0.06f));
-        const float pitch = pitchNow + c.bendSt + live[dPitch] + p.pEnv * pEnv + vib; pEnv *= std::exp (-dtick * 4000.0f / std::max (2.0f, p.pDecay));
+        const int chip = kChipSteps[juce::jlimit (0, 6, (int) p.chipArp)][((int) (chipT * 50.0f)) & 3]; chipT += dtick;      // three-note chords from one voice, the way consoles faked them
+        const float pitch = pitchNow + (float) chip + c.bendSt + live[dPitch] + p.pEnv * pEnv + vib; pEnv *= std::exp (-dtick * 4000.0f / std::max (2.0f, p.pDecay));
 
         float bl[64] = {}, br[64] = {}; auto hz = [] (float m) { return 440.0f * std::exp2 ((m - 69.0f) / 12.0f); };
         for (int o = 0; o < 2; ++o)
