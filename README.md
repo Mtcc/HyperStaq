@@ -22,7 +22,7 @@ Hyperpop multi-effect for VST3 and AU (JUCE 8, C++17).
 
 **CLASSIC** is the v2 engine, unchanged. Sessions saved before v3 open on it automatically.
 
-**[HyperBloom](Synth/README.md)** is the matching synth, in `Synth/`.
+**Also here:** the synths [HyperBloom and Understory](Synth/README.md) and the drum machines [HyperBeat and Seedpod](Drums/README.md).
 
 ## Build
 

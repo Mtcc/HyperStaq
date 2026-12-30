@@ -51,6 +51,12 @@ Status: pitched
 
 ## Done
 
+### Anime HyperBloom, Understory, HyperBeat and Seedpod (2026-12-30, requested by Matt in chat, branch `synths-and-drums`)
+
+- HyperBloom 1.1: anime interface, arcade glitch steps, chip chords, drag and drop modulation, 8 game presets.
+- Understory: botanical synth on the same core, with its own oscillators, forest sounds, presets and paper forest interface.
+- HyperBeat and Seedpod: synthesized drum machines with a beat maker, rolls, chance, uneven lane lengths and MIDI export.
+
 ### HyperCrush v3 (2026-12-28, requested by Matt in chat, commit "HyperCrush v3")
 
 - New HD engine: VOX, GLITCH, NEON, HYPER, ECHO, HALO, GLOSS, new drive modes, limiter.

@@ -81,3 +81,4 @@ set_target_properties(HyperCrushAssets AnimeAssets PaperAssets PROPERTIES POSITI
 
 # The synths (one engine, two personalities) and the drum machines
 add_subdirectory(Synth)
+add_subdirectory(Drums)

@@ -1,7 +1,7 @@
 name: build
 on:
   push:
-    branches: [main, hyperbloom-synth]
+    branches: [main, hyperbloom-synth, synths-and-drums]
   pull_request:
   workflow_dispatch:
 permissions:
@@ -9,30 +9,35 @@ permissions:
 jobs:
   mac:
     runs-on: macos-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: Configure
         run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 -DHYPERCRUSH_TESTS=ON
       - name: Build
-        run: cmake --build build --config Release --parallel --target HyperCrush_VST3 HyperCrush_AU HyperCrushTests HyperBloom_VST3 HyperBloom_AU HyperBloomTests
+        run: cmake --build build --config Release --parallel --target HyperCrush_VST3 HyperCrush_AU HyperCrushTests HyperBloom_VST3 HyperBloom_AU HyperBloomTests Understory_VST3 Understory_AU UnderstoryTests HyperBeat_VST3 HyperBeat_AU HyperBeatTests Seedpod_VST3 Seedpod_AU SeedpodTests
       - name: Sound tests
         run: ctest --test-dir build --output-on-failure -V
       - name: Validate Audio Unit
         run: |
           mkdir -p ~/Library/Audio/Plug-Ins/Components
           cp -R build/HyperCrush_artefacts/Release/AU/HyperCrush.component ~/Library/Audio/Plug-Ins/Components/
-          cp -R build/Synth/HyperBloom_artefacts/Release/AU/HyperBloom.component ~/Library/Audio/Plug-Ins/Components/
+          for p in Synth/HyperBloom Synth/Understory Drums/HyperBeat Drums/Seedpod; do cp -R "build/${p}_artefacts/Release/AU/$(basename $p).component" ~/Library/Audio/Plug-Ins/Components/; done
           killall -9 AudioComponentRegistrar || true
           auval -v aufx HCrh HStq
           auval -v aumu HBlm HStq
+          auval -v aumu HBet HStq
+          auval -v aumu Undr Anth
+          auval -v aumu Sdpd Anth
       - name: Pack
         run: |
           mkdir out
           ditto -c -k --keepParent build/HyperCrush_artefacts/Release/VST3/HyperCrush.vst3 out/HyperCrush-VST3.zip
           ditto -c -k --keepParent build/HyperCrush_artefacts/Release/AU/HyperCrush.component out/HyperCrush-AU.zip
-          ditto -c -k --keepParent build/Synth/HyperBloom_artefacts/Release/VST3/HyperBloom.vst3 out/HyperBloom-VST3.zip
-          ditto -c -k --keepParent build/Synth/HyperBloom_artefacts/Release/AU/HyperBloom.component out/HyperBloom-AU.zip
+          for p in Synth/HyperBloom Synth/Understory Drums/HyperBeat Drums/Seedpod; do n=$(basename $p)
+            ditto -c -k --keepParent "build/${p}_artefacts/Release/VST3/$n.vst3" out/$n-VST3.zip
+            ditto -c -k --keepParent "build/${p}_artefacts/Release/AU/$n.component" out/$n-AU.zip
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: HyperStaq-mac-arm64

@@ -16,5 +16,6 @@ echo ""
 echo "==> Build complete."
 echo "    VST3: $BUILD_DIR/HyperCrush_artefacts/Release/VST3/HyperCrush.vst3"
 echo "    AU:   $BUILD_DIR/HyperCrush_artefacts/Release/AU/HyperCrush.component"
-echo "    HyperBloom VST3: $BUILD_DIR/Synth/HyperBloom_artefacts/Release/VST3/HyperBloom.vst3"
-echo "    HyperBloom AU:   $BUILD_DIR/Synth/HyperBloom_artefacts/Release/AU/HyperBloom.component"
+for p in Synth/HyperBloom Synth/Understory Drums/HyperBeat Drums/Seedpod; do
+    echo "    $(basename $p): $BUILD_DIR/${p}_artefacts/Release/"
+done
